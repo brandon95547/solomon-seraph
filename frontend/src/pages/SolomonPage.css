@@ -1,0 +1,66 @@
+/* The HUD's frame and the pieces every part shares. Each component's own rules
+   sit beside it; colors come from the palette in index.css. */
+.jv{--bg:var(--sol-bg);--panel:var(--sol-panel);--line:color-mix(in srgb,var(--acc) 28%,transparent);--text:var(--sol-text);--muted:var(--sol-muted);
+  position:fixed;inset:0;display:flex;flex-direction:column;overflow:hidden;color:var(--text);
+  background:radial-gradient(ellipse at 50% 45%,color-mix(in srgb,var(--acc) 14%,var(--sol-bg-glow)) 0%,var(--bg) 55%,#000 100%);
+  font:15px/1.5 "Segoe UI Variable","Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+.jv *{box-sizing:border-box}
+.jv-grid{position:absolute;inset:0;pointer-events:none;
+  background-image:linear-gradient(color-mix(in srgb,var(--acc) 6%,transparent) 1px,transparent 1px),linear-gradient(90deg,color-mix(in srgb,var(--acc) 6%,transparent) 1px,transparent 1px);
+  background-size:56px 56px;mask-image:radial-gradient(ellipse at center,#000 25%,transparent 75%)}
+.jv-splash{position:fixed;inset:0;z-index:30;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:var(--bg);pointer-events:none;animation:jv-splash 2.6s ease forwards}
+.jv-brand{font:600 20px/1 "Cascadia Mono",Consolas,ui-monospace,monospace;letter-spacing:.42em;color:var(--acc);text-shadow:0 0 14px color-mix(in srgb,var(--acc) 60%,transparent)}
+.jv-splash .jv-brand{font-size:34px}
+
+/* shared controls */
+.jv button:focus-visible,.jv input:focus-visible,.jv select:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.jv-icon{display:grid;place-items:center;width:44px;height:44px;border:1px solid var(--line);border-radius:10px;background:transparent;color:var(--text);cursor:pointer;transition:background .2s,border-color .2s}
+.jv-icon:hover:not(:disabled){background:color-mix(in srgb,var(--acc) 14%,transparent);border-color:var(--acc)}
+.jv-icon:disabled{opacity:.4;cursor:default}
+.jv-reset{height:44px;border:1px solid var(--line);border-radius:10px;background:transparent;color:var(--muted);cursor:pointer}
+.jv-reset:hover{color:var(--text);border-color:var(--acc)}
+.jv-hint{margin:0;color:var(--muted);font-size:14px}
+.jv-scrim{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;justify-content:flex-end;z-index:10;animation:jv-fade .2s ease-out}
+.jv-panel{display:flex;flex-direction:column;min-height:0;padding:14px 16px;border:1px solid var(--line);border-radius:14px;background:linear-gradient(160deg,color-mix(in srgb,var(--acc) 7%,transparent),transparent 45%),var(--panel);backdrop-filter:blur(10px) saturate(1.2);box-shadow:0 10px 40px rgba(0,0,0,.45),inset 0 1px 0 color-mix(in srgb,var(--acc) 18%,transparent);position:relative;transition:padding .3s ease,box-shadow .3s ease}
+.jv-panel::before,.jv-panel::after{content:"";position:absolute;width:14px;height:14px;border-color:var(--acc);border-style:solid}
+.jv-panel::before{top:-1px;left:-1px;border-width:2px 0 0 2px;border-top-left-radius:14px}
+.jv-panel::after{bottom:-1px;right:-1px;border-width:0 2px 2px 0;border-bottom-right-radius:14px}
+.jv-panel h2{margin:0 0 12px;font:600 13px/1 "Cascadia Mono",Consolas,monospace;letter-spacing:.3em;text-transform:uppercase;color:var(--acc)}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+
+/* the stage: the orb, its status and the mode switches */
+.jv-stage{position:relative;z-index:1;flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:0 24px}
+.jv-core-wrap{display:flex;flex-direction:column;align-items:center;gap:14px}
+.jv-status{display:flex;align-items:center;gap:10px;font:600 13px/1 "Cascadia Mono",Consolas,monospace;letter-spacing:.35em;text-transform:uppercase;color:var(--acc)}
+.jv-dot{width:8px;height:8px;border-radius:50%;background:var(--acc);box-shadow:0 0 10px var(--acc)}
+.jv-listening .jv-dot,.jv-speaking .jv-dot{animation:jv-blink 1.2s ease-in-out infinite}
+.jv-mode-pills{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.jv-vis-pill{display:inline-flex;align-items:center;gap:8px;padding:9px 18px;border-radius:999px;border:1px solid var(--acc);
+  background:rgba(0,0,0,.45);color:#fff;font:600 13px/1 inherit;letter-spacing:.08em;text-transform:uppercase;cursor:pointer}
+.jv-vis-pill:hover,.jv-vis-pill.jv-on{background:var(--acc);box-shadow:0 0 18px var(--acc)}
+
+/* Vision mode: the camera fills the window and the HUD steps back */
+.jv-vision-full{background:transparent}
+.jv-vision-full .jv-grid{display:none}
+.jv-vision-full .jv-stage{pointer-events:none}
+.jv-vision-full .jv-stage>*{pointer-events:auto}
+.jv-vision-full .jv-core-wrap{align-self:end;margin-bottom:6px}
+.jv-vision-full .jv-status{background:rgba(0,0,0,.55);padding:6px 12px;border-radius:999px}
+.jv-vision-mini>:not(.jv-vis){display:none!important}
+.jv-captions{position:fixed;left:50%;bottom:150px;transform:translateX(-50%);z-index:2;width:min(760px,86vw);
+  display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none;text-align:center}
+.jv-cap{margin:0;padding:8px 14px;border-radius:12px;background:rgba(0,0,0,.62);color:#fff;font-size:17px;line-height:1.4;
+  max-height:5.6em;overflow:hidden;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical}
+.jv-cap-user{font-size:14px;color:rgba(255,255,255,.75)}
+
+@keyframes jv-splash{0%,75%{opacity:1}100%{opacity:0;visibility:hidden}}
+@keyframes jv-blink{50%{opacity:.35}}
+@keyframes jv-fade{from{opacity:0}}
+@media (max-width:1023px){
+  .jv-stage{flex-direction:column;padding:0 16px;gap:8px}
+}
+@media (prefers-reduced-motion:reduce){
+  .jv-splash{display:none}
+  .jv-dot{animation:none!important}
+  .jv-scrim{animation:none}
+}

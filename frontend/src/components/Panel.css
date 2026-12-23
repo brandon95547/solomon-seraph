@@ -1,0 +1,12 @@
+.jv-fold{display:flex;align-items:center;gap:10px;width:100%;min-height:28px;padding:0;border:0;background:none;color:var(--acc);cursor:pointer;font:inherit;text-align:left}
+.jv-fold h2{flex:none;margin:0}
+.jv-chev{margin-left:auto;flex:none;color:var(--muted);transition:transform .35s cubic-bezier(.2,.8,.2,1)}
+.jv-folded .jv-chev{transform:rotate(-90deg)}
+.jv-fold:hover .jv-chev{color:var(--acc)}
+.jv-sum{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-size:13px;animation:jv-fade .35s ease}
+.jv-body{display:grid;grid-template-rows:minmax(0,1fr);flex:1;min-height:0;opacity:1;margin-top:12px;transition:grid-template-rows .4s cubic-bezier(.2,.8,.2,1),opacity .3s ease,margin-top .4s ease}
+.jv-body>*{min-height:0;overflow:hidden}
+.jv-folded .jv-body{grid-template-rows:minmax(0,0fr);opacity:0;margin-top:0}
+.jv-folded{padding:10px 14px}
+.jv-folded:hover{box-shadow:0 10px 40px rgba(0,0,0,.45),0 0 0 1px color-mix(in srgb,var(--acc) 40%,transparent)}
+.jv-vision-full .jv-panel{display:none}

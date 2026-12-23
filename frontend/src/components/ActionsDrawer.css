@@ -1,0 +1,6 @@
+.jv-actions{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+.jv-actions li{display:flex;flex-direction:column;gap:4px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;font-size:13px;line-height:1.45;color:var(--muted);overflow-wrap:anywhere}
+.jv-actions li div{display:flex;justify-content:space-between;gap:8px}
+.jv-actions b{color:var(--acc);font-weight:600}
+.jv-actions time{font-size:13px}
+.jv-actions code{font:13px/1.4 "Cascadia Mono",Consolas,monospace;color:var(--text)}

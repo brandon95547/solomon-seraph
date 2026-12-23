@@ -1,0 +1,24 @@
+/* Solomon's palette: the one place its colors are defined (Python's twin is
+   src/solomon/palette.py). The HUD's styles (pages/SolomonPage.css and each component's sheet) read these. */
+:root {
+  --sol-violet: #8b5cf6;
+  --sol-violet-light: #a78bfa;
+  --sol-lavender: #c4b5fd;
+  --sol-bg: #07040d;
+  --sol-bg-glow: #0d0718;
+  --sol-panel: rgba(10, 6, 22, 0.42);
+  --sol-drawer: #0b0716;
+  --sol-field: #120c22;
+  --sol-text: #efeaff;
+  --sol-muted: #a89cc8;
+  --sol-warn: #ffcf6b;
+  --sol-warn-deep: #ffb13d;
+  --sol-ok: #4ade80;
+}
+
+/* The page edge stays dark while the HUD loads. */
+html,
+body {
+  margin: 0;
+  background: var(--sol-bg);
+}

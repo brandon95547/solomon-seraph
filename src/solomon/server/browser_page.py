@@ -1,0 +1,336 @@
+"""Chrome through Solomon's extension: the desktop tools, done in the page itself.
+
+When the extension is there (browser_link.connected) and a desktop tool names the
+browser, it is done here instead of through the Mac's accessibility: the list is
+the page's own controls, a click lands on the control itself, and nothing needs a
+permission. Results read as desktop_control's do, since the brain's guards read
+them. Whatever this doesn't take (None) goes the Mac's way as before.
+"""
+
+from __future__ import annotations
+
+import base64
+import io
+import re
+from pathlib import Path
+from typing import Any
+
+from solomon.server import browser_link
+from solomon.server.desktop_shared import NOTHING, as_listed, norm, quote
+from solomon.server.risk import risky_name
+
+_NAMES = {
+    "browser",
+    "the browser",
+    "my browser",
+    "web browser",
+    "chrome",
+    "google chrome",
+}
+# Keys the page itself takes. The rest are Chrome's own (cmd+t, cmd+l) or are judged
+# before they are pressed (enter where it sends, delete outside a field): the Mac's way.
+_PAGE_KEYS = re.compile(
+    r"^(shift\+)?(esc|escape|tab|space|up|down|left|right|pageup|pagedown|home|end|"
+    r"arrow(up|down|left|right)|[a-z0-9])$|^cmd\+[acvxz]$"
+)
+_SECRET = re.compile(r"pass(word|code)|\bpin\b|otp|cvv|card number", re.I)
+_TEXT_BOXES = {"Edit", "ComboBox"}
+
+# Chrome's own side (its menus, a right-click menu, a Save window) is not the page:
+# under this name the desktop tools go the Mac's way, to Chrome as an app.
+CHROME_ITSELF = "chrome window"
+_KINDS = {
+    "image/jpeg": ".jpg",
+    "image/png": ".png",
+    "image/webp": ".webp",
+    "image/gif": ".gif",
+}
+_FOLDERS = ("Downloads", "Documents", "Desktop", "Pictures")
+_UNSAFE = re.compile(r"[^\w .-]+")
+
+TOOLS = [
+    {
+        "type": "function",
+        "function": {
+            "name": "save_image",
+            "description": "Save a picture from the web page in Chrome to a folder on "
+            "the Mac, as the site serves it: the item's number from desktop_elements "
+            "(an Image, or a link or post that holds one). No right-click is needed.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "id": {"type": "integer", "description": "The item's number."},
+                    "folder": {
+                        "type": "string",
+                        "description": "Downloads (the default), Documents, Desktop "
+                        "or Pictures.",
+                    },
+                    "name": {
+                        "type": "string",
+                        "description": "A file name without its ending; may be empty.",
+                    },
+                },
+                "required": ["id"],
+            },
+        },
+    }
+]
+NAMES = {t["function"]["name"] for t in TOOLS}
+
+_SHOWN: list[dict[str, Any]] = []  # the last list, by number
+_STATE = {"password": False}
+
+
+def handles(app: str) -> bool:
+    return norm(app) in _NAMES and browser_link.connected()
+
+
+def _window(title: str) -> str:
+    return f"{title} - Google Chrome"
+
+
+def _number(given: Any) -> int | None:
+    if isinstance(given, str) and given.strip().isdigit():
+        given = int(given)  # models send "17" as often as 17
+    ok = isinstance(given, int) and not isinstance(given, bool)
+    return given if ok and 1 <= given <= len(_SHOWN) else None
+
+
+def _named(name: str) -> tuple[int | None, str]:
+    """The one listed item called *name*, or why there isn't one."""
+    want = norm(name)
+    exact = [n for n, e in enumerate(_SHOWN, 1) if norm(e["name"]) == want]
+    close = exact or [n for n, e in enumerate(_SHOWN, 1) if want in norm(e["name"])]
+    if len(close) == 1:
+        return close[0], ""
+    if not close:
+        return None, f"Nothing listed is called {quote(name)}. Call desktop_elements."
+    numbers = ", ".join(f"#{n}" for n in close[:6])
+    return (
+        None,
+        f"{len(close)} items are called {quote(name)}: {numbers}. Give a number.",
+    )
+
+
+def _target(args: dict[str, Any], key: str) -> tuple[int | None, str]:
+    if args.get("id") is not None:
+        n = _number(args["id"])
+        why = f"There is no item #{args['id']}. Call desktop_elements to see the list."
+        return n, "" if n else why
+    name = str(args.get(key, "") or "").strip()
+    return _named(name) if name else (None, "")
+
+
+def _elements() -> dict[str, Any]:
+    page = browser_link.call("elements")
+    _SHOWN[:] = page["items"]
+    _STATE["password"] = bool(page.get("password"))
+    out: dict[str, Any] = {
+        "window": _window(page["title"]),
+        "elements": [
+            f"#{n} {e['type']} {as_listed(e['name'])}"
+            + (f" [{e['state']}]" if e["state"] else "")
+            for n, e in enumerate(_SHOWN, 1)
+        ],
+    }
+    if page.get("below"):
+        out["note"] = (
+            f"{page['below']} of these are further down the page: a click scrolls "
+            "to them. Press pagedown to read on."
+        )
+    if page.get("text"):
+        out["text"] = page["text"]
+    return {"page": out}  # untrusted, like any web page
+
+
+def _changed(done: dict[str, Any]) -> str:
+    changed = "; ".join(done.get("changed") or [])
+    return f"; the page changed: {changed}" if changed else f", but {NOTHING}"
+
+
+def click(args: dict[str, Any]) -> str:
+    """Press the item *args* numbers (also after a yes), and say what that changed."""
+    done = browser_link.call(
+        "click",
+        number=args["number"],
+        right=bool(args.get("right")),
+        double=bool(args.get("double")),
+    )
+    file = (
+        " The page asked for a file: give it one with attach_file."
+        if done.get("askedForFile")
+        else ""
+    )
+    name = quote(args["name"])
+    menu = (
+        " A right-click menu is Chrome's own, not the page's: list and click it "
+        f"with app '{CHROME_ITSELF}'."
+        if args.get("right")
+        else ""
+    )
+    return f"Clicked {name} in {_window(done['title'])}{_changed(done)}.{file}{menu}"
+
+
+def _click(args: dict[str, Any], key: str = "name") -> Any:
+    n, why = _target(args, key)
+    if n is None:
+        return why or "Say which item to click: its number from desktop_elements."
+    item = _SHOWN[n - 1]
+    bound = {
+        "page": True,
+        "number": n,
+        "name": item["name"] or item["type"],
+        "double": bool(args.get("double")),
+        "right": bool(args.get("right")),
+    }
+    # A text box named "Post body" only takes typing; buttons and links act.
+    if item["type"] not in _TEXT_BOXES and risky_name(item["name"]):
+        return {
+            "confirm": f"I'm about to click “{item['name']}” in Chrome. That may "
+            "delete, send, buy, install or change something. Say yes to click it, or "
+            "cancel.",
+            "action": "click",
+            "args": bound,
+        }
+    return click(bound)
+
+
+def _type(args: dict[str, Any]) -> str:
+    text = str(args.get("text", ""))[:2000].replace("\r\n", "\n").rstrip("\n\r")
+    field = str(args.get("field", "") or "")
+    if _SECRET.search(field):
+        return (
+            "I don't type passwords, PINs, codes or card numbers. Please type that "
+            "yourself."
+        )
+    n, why = _target(args, "field")
+    if n is None and why:
+        return why
+    done = browser_link.call("type", number=n, text=text, clear=bool(args.get("clear")))
+    name = done.get("field") or (_SHOWN[n - 1]["name"] if n else "")
+    where = quote(name) if name else "the field"
+    if n is None:
+        where += " (the field that had the cursor)"
+    holds = done.get("holds")
+    if holds is not None and " ".join(text.split()) in " ".join(str(holds).split()):
+        return f"Typed into {where}: the text is in the field."
+    return (
+        f"Typed into {where}, but the field does not show the text: it may not have "
+        "gone in. Look at the page again."
+    )
+
+
+def _keys(keys: str) -> str | None:
+    combo = keys.strip().lower().replace(" ", "")
+    if not _PAGE_KEYS.match(combo):
+        return None
+    done = browser_link.call("keys", keys=combo)
+    where = _window(done["title"])
+    if not done.get("changed"):
+        return f"Pressed {combo} in {where}; {NOTHING}."
+    return f"Pressed {combo} in {where}{_changed(done)}."
+
+
+def _save_image(args: dict[str, Any]) -> str:
+    if not browser_link.connected():
+        return (
+            "Solomon's extension isn't answering in Chrome, so this can't be saved "
+            f"directly. Right-click the picture with app '{CHROME_ITSELF}' and choose "
+            "Save Image As."
+        )
+    n = _number(args.get("id"))
+    if n is None:
+        return (
+            f"There is no item #{args.get('id')}. Call desktop_elements to see "
+            "the list."
+        )
+    try:
+        got = browser_link.call("image", number=n)
+    except browser_link.BrowserError as exc:
+        return str(exc)
+    wanted = str(args.get("folder") or "Downloads").strip().title()
+    folder = Path.home() / (wanted if wanted in _FOLDERS else "Downloads")
+    ending = _KINDS.get(str(got.get("kind", "")).split(";")[0])
+    if ending is None:
+        return "That is not a picture I can save (the site sent another kind of file)."
+    given = str(args.get("name") or got.get("name") or "").strip()
+    stem = " ".join(_UNSAFE.sub(" ", given).split()).strip(" .")[:60] or "picture"
+    path = folder / f"{stem}{ending}"
+    for count in range(2, 100):  # never over a file that is there
+        if not path.exists():
+            break
+        path = folder / f"{stem} {count}{ending}"
+    folder.mkdir(exist_ok=True)
+    path.write_bytes(base64.b64decode(got["base64"]))
+    size = path.stat().st_size // 1024
+    return f"Saved the picture as {path.name} in {folder.name} ({size} KB)."
+
+
+def run(name: str, args: dict[str, Any], said: str = "") -> Any:
+    """save_image, the one tool that is only the page's."""
+    if name == "save_image":
+        return _save_image(args)
+    return f"Unknown tool {name}"
+
+
+def desktop_tool(name: str, args: dict[str, Any]) -> Any:
+    """A desktop tool in the page, or None when it is for the Mac's own way."""
+    if not handles(str(args.get("app", "") or "")):
+        return None
+    try:
+        if name == "desktop_elements":
+            return _elements()
+        if name == "desktop_click":
+            return _click(args)
+        if name == "desktop_type":
+            return _type(args)
+        if name == "desktop_keys":
+            return _keys(str(args.get("keys", "")))
+        if name == "desktop_point":  # by its words: only what the list itself names
+            quoted = re.search(
+                r"[\"“‘]([^\"“”‘’]{2,80})[\"”’]", str(args.get("target", ""))
+            )
+            if quoted and _named(quoted.group(1))[0]:
+                return _click({**args, "name": quoted.group(1)})
+    except browser_link.BrowserError as exc:
+        return str(exc)
+    return None
+
+
+def attach(paths: list[str]) -> str:
+    """Give the page in front these files, with no file window."""
+    try:
+        done = browser_link.call("attach", paths=paths)
+    except browser_link.BrowserError as exc:
+        return str(exc)
+    return f"Attached to the page in {_window(done['title'])}{_changed(done)}."
+
+
+def picture() -> str | None:
+    """The page as it looks now, a base64 JPEG with each listed item's number on it.
+    None with a password field on the page, or when Chrome gives no picture."""
+    from PIL import Image, ImageDraw, ImageFont
+
+    if _STATE["password"] or not _SHOWN:
+        return None
+    try:
+        shot = browser_link.call("picture")
+    except browser_link.BrowserError:
+        return None
+    img = Image.open(io.BytesIO(base64.b64decode(shot["jpeg"]))).convert("RGB")
+    k = float(shot.get("scale") or 1)
+    draw, font = ImageDraw.Draw(img), ImageFont.load_default(size=round(15 * k))
+    for n, box in enumerate(shot.get("boxes") or [], 1):
+        if not box:
+            continue
+        x, y = box[0] * k, box[1] * k  # the item's top-left corner
+        if not (0 <= x < img.width and 0 <= y < img.height):
+            continue  # further down the page
+        tw = draw.textlength(str(n), font=font)
+        draw.rectangle((x, y, x + tw + 4 * k, y + 16 * k), fill=(220, 0, 0))
+        draw.text((x + 2 * k, y), str(n), fill="white", font=font)
+    if img.width > 1600:  # as desktop_control's picture: the tags stay readable
+        img = img.resize((1600, round(img.height * 1600 / img.width)))
+    buf = io.BytesIO()
+    img.save(buf, "JPEG", quality=85)
+    return base64.b64encode(buf.getvalue()).decode()

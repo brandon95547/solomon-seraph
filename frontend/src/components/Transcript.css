@@ -1,0 +1,12 @@
+.jv-log{position:absolute;top:8px;left:24px;width:min(340px,27vw);max-height:calc(100% - 16px)}
+.jv-body>.jv-log-body{overflow-y:auto;display:flex;flex-direction:column;gap:12px;padding-right:6px;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+.jv-line{flex:none;margin:0;font-size:15px;line-height:1.55}
+.jv-line b{display:block;font:600 13px/1.6 "Cascadia Mono",Consolas,monospace;letter-spacing:.2em;text-transform:uppercase;color:var(--muted)}
+.jv-solomon b{color:var(--acc)}
+.jv-dots{animation:jv-blink 1s steps(2) infinite}
+@media (max-width:1023px){
+  .jv-log{position:static;order:2;width:100%;max-height:28vh}
+}
+@media (prefers-reduced-motion:reduce){
+  .jv-dots{animation:none}
+}

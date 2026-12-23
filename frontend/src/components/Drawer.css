@@ -1,0 +1,13 @@
+.jv-drawer{width:min(380px,100%);height:100%;overflow-y:auto;display:flex;flex-direction:column;gap:18px;padding:20px 22px;background:var(--sol-drawer);border-left:1px solid var(--line);animation:jv-slide .25s ease-out}
+.jv-drawer-wide{width:min(520px,100%)}
+.jv-drawer-head{display:flex;justify-content:space-between;align-items:center}
+.jv-drawer h2{margin:0;font:600 13px/1 "Cascadia Mono",Consolas,monospace;letter-spacing:.3em;text-transform:uppercase;color:var(--acc)}
+.jv-drawer label,.jv-drawer fieldset{display:flex;flex-direction:column;gap:8px;margin:0;padding:0;border:0;font-size:14px;color:var(--muted)}
+.jv-drawer legend{margin-bottom:8px}
+.jv-drawer select{height:44px;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:var(--sol-field);color:var(--text);font-size:15px}
+.jv-row{display:flex;gap:10px;align-items:center}
+.jv-row select{flex:1;min-width:0}
+@keyframes jv-slide{from{transform:translateX(30px);opacity:0}}
+@media (prefers-reduced-motion:reduce){
+  .jv-drawer{animation:none}
+}

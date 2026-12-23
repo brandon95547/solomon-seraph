@@ -1,0 +1,18 @@
+.jv-dialog-scrim{justify-content:center;align-items:center;z-index:20;background:rgba(0,0,0,.6)}
+.jv-dialog{width:min(560px,calc(100% - 32px));max-height:calc(100% - 48px);overflow-y:auto;gap:12px;padding:24px 28px;font-size:15px;line-height:1.55;color:var(--text)}
+.jv-dialog h2{margin:0;font:600 15px/1.2 "Cascadia Mono",Consolas,monospace;letter-spacing:.25em;text-transform:uppercase;color:var(--acc)}
+.jv-dialog p{margin:0;color:var(--muted)}
+.jv-dialog-foot{display:flex;gap:10px;margin-top:8px}
+.jv-dialog-foot span{flex:1}
+.jv-dialog .jv-reset{padding:0 18px}
+.jv-go{border-color:var(--acc)!important;color:var(--text)!important;background:color-mix(in srgb,var(--acc) 18%,transparent)!important}
+.jv-go:disabled{opacity:.4;cursor:default}
+.jv-voice{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.jv-voice li{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px}
+.jv-voice li.next{border-color:color-mix(in srgb,var(--acc) 60%,transparent)}
+.jv-voice li.rec{border-color:var(--acc);box-shadow:0 0 16px color-mix(in srgb,var(--acc) 35%,transparent)}
+.jv-voice li.ok .jv-icon{color:var(--sol-ok)}
+.jv-voice-line{flex:1;min-width:0;color:var(--text)}
+.jv-voice-rec{width:100%;color:var(--acc);animation:jv-blink 1s infinite}
+.jv-voice-actions{display:flex;gap:10px}
+.jv-voice-status{min-height:1.5em;color:var(--text)!important}

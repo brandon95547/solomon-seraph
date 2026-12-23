@@ -1,0 +1,222 @@
+"""Chrome through Solomon's extension: the line to it, and the desktop tools on it."""
+
+import threading
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from solomon.server import browser_link, browser_page, desktop_control
+
+MINE = {"origin": browser_link.EXTENSION_ORIGIN, "host": "127.0.0.1:8000"}
+
+
+@pytest.fixture
+def client(monkeypatch):
+    monkeypatch.setattr(browser_link, "HELD_S", 0.2)
+    monkeypatch.setitem(browser_link._seen, "at", 0.0)
+    app = FastAPI()
+    app.include_router(browser_link.router)
+    return TestClient(app)
+
+
+def test_only_solomons_own_extension_on_this_mac_may_ask(client):
+    for headers in (
+        {"host": "127.0.0.1:8000"},  # a page, or a script: no extension's Origin
+        {"origin": "chrome-extension://someoneelse", "host": "127.0.0.1:8000"},
+        {"origin": browser_link.EXTENSION_ORIGIN, "host": "evil.example"},
+    ):
+        assert (
+            client.post("/v1/solomon/browser/next", headers=headers).status_code == 403
+        )
+        assert (
+            client.post(
+                "/v1/solomon/browser/done", headers=headers, json={}
+            ).status_code
+            == 403
+        )
+    assert not browser_link.connected()
+    assert client.post("/v1/solomon/browser/next", headers=MINE).json() == {}
+    assert browser_link.connected()  # it asked: it is there
+
+
+def test_a_command_goes_to_the_extension_and_its_answer_comes_back(client):
+    got = {}
+
+    def extension():
+        job = client.post("/v1/solomon/browser/next", headers=MINE).json()
+        got.update(job)
+        client.post(
+            "/v1/solomon/browser/done",
+            headers=MINE,
+            json={"id": job["id"], "result": {"title": "Home"}},
+        )
+
+    chrome = threading.Thread(target=extension)
+    chrome.start()
+    assert browser_link.call("click", number=3) == {"title": "Home"}
+    chrome.join()
+    assert got["command"] == "click" and got["input"] == {"number": 3}
+
+
+def test_what_the_extension_could_not_do_is_said(client, monkeypatch):
+    def extension():
+        job = client.post("/v1/solomon/browser/next", headers=MINE).json()
+        client.post(
+            "/v1/solomon/browser/done",
+            headers=MINE,
+            json={"id": job["id"], "error": "Item #3 is covered."},
+        )
+
+    chrome = threading.Thread(target=extension)
+    chrome.start()
+    with pytest.raises(browser_link.BrowserError, match="covered"):
+        browser_link.call("click", number=3)
+    chrome.join()
+    monkeypatch.setattr(browser_link, "ANSWER_S", 0.1)
+    monkeypatch.setitem(browser_link._seen, "at", 9e12)
+    with pytest.raises(browser_link.BrowserError, match="did not answer"):
+        browser_link.call("elements")
+    assert not browser_link.connected()  # the Mac's own way takes over
+
+
+PAGE = {
+    "title": "Home / X",
+    "password": False,
+    "below": 2,
+    "text": "What is happening?!",
+    "items": [
+        {"type": "Hyperlink", "name": "Profile", "state": ""},
+        {"type": "Edit", "name": "Post text", "state": ""},
+        {"type": "Button", "name": "Post", "state": "disabled"},
+        {"type": "CheckBox", "name": "Apply the label", "state": "off"},
+    ],
+}
+
+
+@pytest.fixture
+def chrome(monkeypatch):
+    """The extension, answering from a script; every command it got is kept."""
+    asked = []
+
+    def call(command, **given):
+        asked.append((command, given))
+        if command == "elements":
+            return PAGE
+        if command == "image":
+            return {"name": "Tiamat / rising", "kind": "image/jpeg", "base64": "aGk="}
+        if command == "type":
+            return {"title": "Home / X", "field": "Post text", "holds": given["text"]}
+        return {"title": "Home / X", "changed": ["focus is now on Edit “Post text”"]}
+
+    monkeypatch.setattr(browser_link, "connected", lambda: True)
+    monkeypatch.setattr(browser_link, "call", call)
+    monkeypatch.setattr(
+        desktop_control._os, "permission_problem", lambda: "NO PERMISSION"
+    )
+    return asked
+
+
+def test_the_browser_is_listed_and_used_through_the_extension(chrome):
+    """With no Accessibility permission at all: the page needs none."""
+    page = desktop_control.run("desktop_elements", {"app": "browser"}, "")["page"]
+    assert page["window"] == "Home / X - Google Chrome"
+    assert page["elements"][:3] == [
+        "#1 Hyperlink Profile",
+        "#2 Edit Post text",
+        "#3 Button Post [disabled]",
+    ]
+    assert page["text"] == "What is happening?!" and "further down" in page["note"]
+
+    # a number written as text is the number
+    said = desktop_control.run("desktop_click", {"app": "browser", "id": "1"}, "")
+    assert said == (
+        "Clicked “Profile” in Home / X - Google Chrome; the page changed: focus is "
+        "now on Edit “Post text”."
+    )
+    assert chrome[-1] == ("click", {"number": 1, "right": False, "double": False})
+
+    said = desktop_control.run(
+        "desktop_type", {"app": "browser", "id": 2, "text": "Hello"}, ""
+    )
+    assert said == "Typed into “Post text”: the text is in the field."
+    said = desktop_control.run("desktop_keys", {"app": "browser", "keys": "esc"}, "")
+    assert said.startswith("Pressed esc in Home / X - Google Chrome; the page changed")
+
+
+def test_a_risky_click_in_the_page_still_waits_for_a_yes(chrome):
+    desktop_control.run("desktop_elements", {"app": "browser"}, "")
+    held = desktop_control.run("desktop_click", {"app": "browser", "name": "Post"}, "")
+    assert held["action"] == "click" and "Post" in held["confirm"]
+    assert chrome[-1][0] == "elements"  # nothing was clicked yet
+    said = desktop_control.execute("click", held["args"])
+    assert said.startswith("Clicked “Post” in Home / X") and chrome[-1][0] == "click"
+
+
+def test_chromes_own_keys_and_other_apps_go_the_macs_way(chrome):
+    assert (
+        browser_page.desktop_tool("desktop_keys", {"app": "browser", "keys": "cmd+t"})
+        is None
+    )
+    assert (
+        browser_page.desktop_tool("desktop_keys", {"app": "browser", "keys": "enter"})
+        is None
+    )
+    assert browser_page.desktop_tool("desktop_elements", {"app": "Finder"}) is None
+    assert desktop_control.run("desktop_elements", {"app": "Finder"}, "") == (
+        "NO PERMISSION"
+    )
+
+
+def test_an_item_that_is_not_listed_is_refused_before_chrome_is_asked(chrome):
+    desktop_control.run("desktop_elements", {"app": "browser"}, "")
+    said = desktop_control.run("desktop_click", {"app": "browser", "id": 9}, "")
+    assert said.startswith("There is no item #9") and chrome[-1][0] == "elements"
+    said = desktop_control.run("desktop_click", {"app": "browser", "name": "p"}, "")
+    assert "items are called" in said and "#1" in said
+
+
+def test_a_picture_on_the_page_is_saved_without_a_right_click(
+    chrome, tmp_path, monkeypatch
+):
+    """Solomon could not right-click a post's picture to save it."""
+    monkeypatch.setattr(browser_page.Path, "home", lambda: tmp_path)
+    desktop_control.run("desktop_elements", {"app": "browser"}, "")
+    args = {"id": "1", "folder": "documents"}
+    assert browser_page.run("save_image", args) == (
+        "Saved the picture as Tiamat rising.jpg in Documents (0 KB)."
+    )
+    assert browser_page.run("save_image", args).startswith(
+        "Saved the picture as Tiamat rising 2.jpg"
+    )  # never over a file that is there
+    assert (tmp_path / "Documents" / "Tiamat rising.jpg").read_bytes() == b"hi"
+    assert browser_page.run("save_image", {"id": 40}).startswith("There is no item")
+
+
+def test_chromes_own_menus_are_reached_as_an_app(chrome, monkeypatch):
+    """With the extension there, 'browser' is the page; Chrome's menus are the Mac's."""
+    said = desktop_control.run(
+        "desktop_click", {"app": "browser", "id": 1, "right": True}, ""
+    )
+    assert "app 'chrome window'" in said
+    asked = []
+    monkeypatch.setattr(desktop_control._os, "permission_problem", lambda: "")
+    monkeypatch.setattr(
+        desktop_control, "_window", lambda app: asked.append(app) or None
+    )
+    desktop_control.run("desktop_elements", {"app": "Chrome window"}, "")
+    assert asked == ["Google Chrome"]
+
+
+def test_an_outdated_extension_is_told_to_reload(client, monkeypatch):
+    monkeypatch.setattr(browser_link, "_version", lambda: "0.2.0")
+    old = client.post("/v1/solomon/browser/next", headers=MINE, json={"version": "0.1"})
+    assert old.json()["command"] == "reload" and not browser_link.connected()
+    now = client.post(
+        "/v1/solomon/browser/next", headers=MINE, json={"version": "0.2.0"}
+    )
+    assert now.json() == {} and browser_link.connected()
+    assert not browser_link.outdated()
+    # the first extension sent no version and cannot reload itself: the user is told
+    client.post("/v1/solomon/browser/next", headers=MINE)
+    assert browser_link.outdated()

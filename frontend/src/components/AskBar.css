@@ -1,0 +1,7 @@
+.jv-ask{position:relative;z-index:1;width:min(760px,calc(100% - 32px));margin:0 auto 22px}
+.jv-ask-note{min-height:1.5em;margin:0 0 6px;text-align:center;font-size:14px;color:var(--sol-warn)}
+.jv-bar{display:flex;gap:10px;align-items:center;padding:8px;border:1px solid var(--line);border-radius:16px;background:var(--panel);backdrop-filter:blur(6px)}
+.jv-bar input{flex:1;min-width:0;height:44px;padding:0 12px;border:0;background:transparent;color:var(--text);font:16px/1 inherit}
+.jv-bar input::placeholder{color:var(--muted)}
+.jv-bar input:focus-visible{outline:none}
+.jv-bar:focus-within{border-color:var(--acc)}
