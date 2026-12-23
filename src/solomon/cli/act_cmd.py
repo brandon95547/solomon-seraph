@@ -45,7 +45,10 @@ def _readable(text: str) -> str:
     head, _, body = text.partition("\n")
     try:
         page = json.loads(body)
-        lines = [head, f"Window: {page['window']}", *page["elements"]]
+        lines = [head, f"Window: {page['window']}"]
+        if page.get("address"):
+            lines.append(f"Address: {page['address']}")
+        lines += page["elements"]
     except (ValueError, KeyError, TypeError):
         return text
     for part in ("menus", "text", "note"):

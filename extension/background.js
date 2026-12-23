@@ -172,7 +172,40 @@ async function fileInput(cdp) {
   return { backendNodeId: node.backendNodeId, several: value.several };
 }
 
+const siteOf = (address) => new URL(address).hostname.replace(/^www\./, '');
+
+/** Waits, a few seconds at most, until a tab has loaded. */
+async function loaded(tabId) {
+  for (let tries = 0; tries < 40; tries += 1) {
+    await sleep(200);
+    const tab = await chrome.tabs.get(tabId);
+    if (tab.status === 'complete') return tab;
+  }
+  return chrome.tabs.get(tabId);
+}
+
 const commands = {
+  /**
+   * Shows `url` in the tab that already has its site, the one used last if several do; in a
+   * new tab only when none has. A bare site ("x.com") leaves that tab on the page it is on.
+   */
+  async open({ url }) {
+    const mine = (await chrome.tabs.query({}))
+      .filter((tab) => /^https?:/.test(tab.url ?? '') && siteOf(tab.url) === siteOf(url))
+      .sort((one, other) => Number(other.active) - Number(one.active) || other.lastAccessed - one.lastAccessed)[0];
+    if (!mine) {
+      const made = await chrome.tabs.create({ url });
+      await chrome.windows.update(made.windowId, { focused: true });
+      return { title: (await loaded(made.id)).title, was: 'opened' };
+    }
+    await chrome.tabs.update(mine.id, { active: true });
+    await chrome.windows.update(mine.windowId, { focused: true });
+    const { pathname, search, hash } = new URL(url);
+    if ((pathname === '/' && !search && !hash) || mine.url === url) return { title: mine.title, was: 'there' };
+    await chrome.tabs.update(mine.id, { url });
+    return { title: (await loaded(mine.id)).title, was: 'moved' };
+  },
+
   /** The numbered list of what can be used on the page in front, and its text. */
   async elements() {
     const tab = await frontTab();

@@ -25,6 +25,7 @@ from urllib.parse import quote_plus, urlparse
 import psutil
 
 from solomon.core.utils import open_path
+from solomon.server import browser_page
 from solomon.server.risk import named_site
 
 # site -> when open_website last opened it. ponytail: time only; a tab closed
@@ -298,6 +299,19 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
         if urlparse(url).scheme not in ("http", "https") or not host:
             return "That isn't a web address I can open."
         base = host.removeprefix("www.")
+        # Asking Solomon is the decision (the user's rule, 2026-12-22): a site opens
+        # without a question, named aloud or not ("x.com" is heard as "my X"). One
+        # shape still waits: an address that carries data (?...) to a site the user
+        # did not name, which is how a page would have Solomon send something out.
+        if urlparse(url).query and not named_site(host, said):
+            return {
+                "confirm": f"I'd like to open {host}. Say yes to open it, or cancel.",
+                "action": "open_url",
+                "args": {"url": url},
+            }
+        # In Chrome the extension knows every tab's address: no second tab of a site.
+        if (done := browser_page.open_site(url)) is not None:
+            return done
         # The site in a tab already (any browser window): switch to it, no new tab.
         # Only for the bare site: "github.com/x/y" may be another page of it.
         if urlparse(url).path in ("", "/") and _switch_to_tab(base):
@@ -309,19 +323,9 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
                 f"{host} is already open in the user's browser. Use desktop_elements and "
                 "desktop_click with app 'browser' to read or click on it."
             )
-        # Asking Solomon is the decision (the user's rule, 2026-12-22): a site opens
-        # without a question, named aloud or not ("x.com" is heard as "my X"). One
-        # shape still waits: an address that carries data (?...) to a site the user
-        # did not name, which is how a page would have Solomon send something out.
-        if named_site(host, said) or not urlparse(url).query:
-            webbrowser.open(url)
-            _OPENED[base] = time.monotonic()
-            return f"Opened {host}."
-        return {
-            "confirm": f"I'd like to open {host}. Say yes to open it, or cancel.",
-            "action": "open_url",
-            "args": {"url": url},
-        }
+        webbrowser.open(url)
+        _OPENED[base] = time.monotonic()
+        return f"Opened {host}."
 
     if name == "system_status":
         disk = shutil.disk_usage("/")

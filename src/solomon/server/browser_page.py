@@ -14,6 +14,7 @@ import io
 import re
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
 from solomon.server import browser_link
 from solomon.server.desktop_shared import NOTHING, as_listed, norm, quote
@@ -133,6 +134,8 @@ def _elements() -> dict[str, Any]:
             for n, e in enumerate(_SHOWN, 1)
         ],
     }
+    if address := str(page.get("address") or ""):
+        out["address"] = address.split("?")[0].split("#")[0]  # no data it may carry
     if page.get("below"):
         out["note"] = (
             f"{page['below']} of these are further down the page: a click scrolls "
@@ -301,6 +304,22 @@ def desktop_tool(name: str, args: dict[str, Any]) -> Any:
     except browser_link.BrowserError as exc:
         return str(exc)
     return None
+
+
+def open_site(url: str) -> str | None:
+    """Show *url* in the tab that already has its site, or in a new one. None when the
+    extension isn't there or can't: then it is opened the Mac's way."""
+    if not browser_link.connected():
+        return None
+    try:
+        done = browser_link.call("open", url=url)
+    except browser_link.BrowserError:
+        return None
+    how = {
+        "there": "was already open; I switched to its tab",
+        "moved": "opened in the tab that already had the site",
+    }.get(done["was"], "opened in a new tab")
+    return f"{urlparse(url).hostname} {how}: {_window(done['title'])}."
 
 
 def attach(paths: list[str]) -> str:

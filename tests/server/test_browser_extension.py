@@ -220,3 +220,35 @@ def test_an_outdated_extension_is_told_to_reload(client, monkeypatch):
     # the first extension sent no version and cannot reload itself: the user is told
     client.post("/v1/solomon/browser/next", headers=MINE)
     assert browser_link.outdated()
+
+
+def test_a_website_opens_in_the_tab_that_has_it(monkeypatch):
+    """x.com/skylanex_ opened a second X tab each time: only the extension knows
+    the tabs' addresses. Without it, the Mac's own way."""
+    from solomon.server import pc_control
+
+    asked, opened = [], []
+
+    def chrome(command, **given):
+        asked.append((command, given["url"]))
+        return {"title": "Profile / X", "was": "moved"}
+
+    monkeypatch.setattr(browser_link, "connected", lambda: True)
+    monkeypatch.setattr(browser_link, "call", chrome)
+    monkeypatch.setattr(pc_control.webbrowser, "open", opened.append)
+    monkeypatch.setattr(pc_control, "_OPENED", {})
+    said = pc_control.run("open_website", {"url_or_search": "x.com/someone"}, "")
+    assert asked == [("open", "https://x.com/someone")] and not opened
+    assert "in the tab that already had the site" in said
+    # an address that carries data to a site nobody named still waits
+    held = pc_control.run("open_website", {"url_or_search": "a-b.com/?q=1"}, "")
+    assert "confirm" in held and len(asked) == 1
+    monkeypatch.setattr(browser_link, "connected", lambda: False)
+    pc_control.run("open_website", {"url_or_search": "x.com/someone"}, "")
+    assert opened == ["https://x.com/someone"]
+
+
+def test_the_page_says_its_address_without_the_data_in_it(monkeypatch):
+    page = {"title": "A", "address": "https://x.com/a/1?token=s#t", "items": []}
+    monkeypatch.setattr(browser_link, "call", lambda *_a, **_k: page)
+    assert browser_page._elements()["page"]["address"] == "https://x.com/a/1"
