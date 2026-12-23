@@ -196,6 +196,12 @@ A command without `--app` works in the window last looked at. Look again after a
 that changed the window: its numbers are new. Anything that spends money is not done;
 it says so and leaves it to you.
 
+In Claude Code, "use the Solomon CLI" starts it in any project once the skill is linked:
+
+```bash
+mkdir -p ~/.claude/skills && ln -s ~/sites/solomon/skills/solomon-cli ~/.claude/skills/
+```
+
 ## Check it
 
 ```bash
