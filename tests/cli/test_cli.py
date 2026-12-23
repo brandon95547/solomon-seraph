@@ -39,5 +39,15 @@ class TestCLI:
 
     def test_the_commands(self) -> None:
         assert sorted(cli.commands) == [
-            *("click", "gui", "keys", "look", "open", "save-image", "serve", "type")
+            *(
+                "attach",
+                "click",
+                "gui",
+                "keys",
+                "look",
+                "open",
+                "save-image",
+                "serve",
+                "type",
+            )
         ]

@@ -135,3 +135,20 @@ def test_a_spot_in_a_shrunk_picture_is_the_right_place_on_the_screen(monkeypatch
     monkeypatch.setattr(desktop_control, "_seen_box", lambda win: (100, 50, 3300, 1050))
     assert desktop_control._spot(None, [10, 20]) == (120, 90)
     assert desktop_control._spot(None, [1700, 20]) is None
+
+
+def test_attach_gives_the_page_a_file_that_is_there(shell, monkeypatch, tmp_path):
+    solomon, _ = shell
+    given = []
+    picture = tmp_path / "a picture.png"
+    picture.write_bytes(b"png")
+    monkeypatch.setattr(act.browser_link, "connected", lambda: False)
+    assert "isn't answering" in solomon("attach", str(picture)).output
+    monkeypatch.setattr(act.browser_link, "connected", lambda: True)
+    monkeypatch.setattr(act, "log_action", lambda *_a: None)
+    monkeypatch.setattr(
+        act.browser_page, "attach", lambda paths: given.extend(paths) or "Attached."
+    )
+    assert solomon("attach", str(picture)).output == "Attached.\n"
+    assert given == [str(picture.resolve())]
+    assert solomon("attach", str(tmp_path / "gone.png")).exit_code == 2

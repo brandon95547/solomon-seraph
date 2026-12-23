@@ -9,12 +9,15 @@ is not done here at all: the user does it.
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any, Literal
 
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field
 
+from solomon.server import browser_link, browser_page
 from solomon.server import solomon_brain as brain
+from solomon.server.solomon_safety import log_action
 
 router = APIRouter()
 
@@ -32,6 +35,7 @@ class Step(BaseModel):
         "open_app",
         "open_website",
         "save_image",
+        "attach",
     ]
     args: dict[str, Any] = Field(default_factory=dict)
 
@@ -42,6 +46,8 @@ def act(step: Step, request: Request) -> dict[str, Any]:
     of the window's numbered picture."""
     brain._check(request, json_body=True)
     args = dict(step.args)
+    if step.tool == "attach":
+        return _attach(Path(str(args.get("path") or "")).expanduser())
     if step.tool == "desktop_point" and not args.get("at"):
         # By words alone it may ask a paid model where the target is.
         return {"done": False, "text": "Say where in the picture: --at X,Y."}
@@ -65,3 +71,15 @@ def act(step: Step, request: Request) -> dict[str, Any]:
         kept = brain._keep(CHANNEL, shot) if shot else None
         picture = str(kept) if kept else None
     return {"done": True, "text": text, "picture": picture}
+
+
+def _attach(path: Path) -> dict[str, Any]:
+    """Give the page in Chrome the file at *path*. Only here: the voice model picks
+    company files by number and never names a path."""
+    if not path.is_file():
+        return {"done": False, "text": f"There is no file at {path}."}
+    if not browser_link.connected():
+        return {"done": False, "text": "Solomon's extension isn't answering in Chrome."}
+    text = browser_page.attach([str(path.resolve())])
+    log_action(CHANNEL, "attach", {"file": path.name}, text)
+    return {"done": True, "text": text}

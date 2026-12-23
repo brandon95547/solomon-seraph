@@ -37,6 +37,7 @@ solomon keys cmd+s
 solomon look browser                # the page in the user's Chrome
 solomon look "chrome window"        # Chrome's own menus and windows
 solomon save-image 12 --folder Documents
+solomon attach ~/picture.png        # give the page a file, with no file window
 ```
 
 - Read the picture file after each `look`, before acting on it.

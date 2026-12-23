@@ -150,4 +150,12 @@ def save_image(number: int, folder: str, name: str, port: int) -> None:
     click.echo(answer["text"])
 
 
-COMMANDS = (look, click_item, type_text, keys, open_it, save_image)
+@click.command()
+@click.argument("path", type=click.Path(exists=True, dir_okay=False, resolve_path=True))
+@_port
+def attach(path: str, port: int) -> None:
+    """Give the page in Chrome the file at PATH, with no file window."""
+    click.echo(_send("attach", path=path)["text"])
+
+
+COMMANDS = (look, click_item, type_text, keys, open_it, save_image, attach)

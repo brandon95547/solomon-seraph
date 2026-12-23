@@ -190,6 +190,7 @@ that started the server (Solomon, or the terminal app you ran `serve` in).
 .venv/bin/solomon keys cmd+s
 .venv/bin/solomon look browser            # the page in Chrome, through the extension
 .venv/bin/solomon save-image 12 --folder Documents
+.venv/bin/solomon attach ~/Desktop/picture.png   # a file for the page, no file window
 ```
 
 A command without `--app` works in the window last looked at. Look again after a step
