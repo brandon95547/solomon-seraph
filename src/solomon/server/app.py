@@ -64,7 +64,7 @@ def create_app(*, cors_origins: list[str] | None = None) -> FastAPI:
     """
     from fastapi.middleware.cors import CORSMiddleware
 
-    from solomon.server import browser_link
+    from solomon.server import act, browser_link
     from solomon.server.local_only import guard_middleware
     from solomon.server.solomon_brain import solomon_router
 
@@ -76,6 +76,7 @@ def create_app(*, cors_origins: list[str] | None = None) -> FastAPI:
 
     app.include_router(solomon_router)
     app.include_router(browser_link.router)
+    app.include_router(act.router)
 
     # Security headers
     try:

@@ -286,6 +286,12 @@ def desktop_tool(name: str, args: dict[str, Any]) -> Any:
             return _type(args)
         if name == "desktop_keys":
             return _keys(str(args.get("keys", "")))
+        if name == "desktop_point" and args.get("at"):
+            # The page's picture is not the window's: a spot in it is elsewhere.
+            return (
+                "Nothing was clicked: in a page, click by number or by name. For a "
+                f"spot, look at app '{CHROME_ITSELF}' and give it in that picture."
+            )
         if name == "desktop_point":  # by its words: only what the list itself names
             quoted = re.search(
                 r"[\"“‘]([^\"“”‘’]{2,80})[\"”’]", str(args.get("target", ""))

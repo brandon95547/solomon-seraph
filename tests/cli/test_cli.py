@@ -37,5 +37,7 @@ class TestCLI:
         assert result.exit_code == 0
         assert solomon.__version__ in result.output
 
-    def test_only_serve_and_gui(self) -> None:
-        assert sorted(cli.commands) == ["gui", "serve"]
+    def test_the_commands(self) -> None:
+        assert sorted(cli.commands) == [
+            *("click", "gui", "keys", "look", "open", "save-image", "serve", "type")
+        ]

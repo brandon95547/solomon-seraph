@@ -591,6 +591,26 @@ def _phrases(target: str) -> list[tuple[str, bool]]:
     return [(plain, False)] if len(plain) >= 2 else []
 
 
+def _seen_box(win: Any) -> tuple[int, int, int, int]:
+    """The part of the window that is on the screen: what its picture shows."""
+    r = win.BoundingRectangle
+    sw, sh = _os.screen_size()
+    return max(r.left, 0), max(r.top, 0), min(r.right, sw), min(r.bottom, sh)
+
+
+def _shrunk(width: int) -> float:
+    """How much a window's picture is made smaller: 1600 px keeps the tags readable."""
+    return min(1.0, 1600 / width)
+
+
+def _spot(win: Any, at: list[int]) -> tuple[int, int] | None:
+    """The screen point of a spot in the window's picture; None outside it."""
+    left, top, right, bottom = _seen_box(win)
+    k = _shrunk(right - left)
+    x, y = left + round(at[0] / k), top + round(at[1] / k)
+    return (x, y) if left <= x < right and top <= y < bottom else None
+
+
 def _picture(win: Any, marks: list[_El]) -> str:
     """The window as it looks now, a base64 JPEG, with a numbered red tag on each of
     *marks* (tag 1 on the first). Never logged or kept."""
@@ -599,9 +619,7 @@ def _picture(win: Any, marks: list[_El]) -> str:
 
     from PIL import ImageDraw, ImageFont
 
-    r = win.BoundingRectangle
-    sw, sh = _os.screen_size()
-    box = (max(r.left, 0), max(r.top, 0), min(r.right, sw), min(r.bottom, sh))
+    box = _seen_box(win)
     focus(
         win.NativeWindowHandle
     )  # the picture is of the screen: another app may cover it
@@ -630,7 +648,7 @@ def _picture(win: Any, marks: list[_El]) -> str:
             continue  # scrolled out of the window
         draw.rectangle((x, y, x + tw + 4, y + 16), fill=(220, 0, 0))
         draw.text((x + 2, y), str(n), fill="white", font=font)
-    k = min(1.0, 1600 / img.width)  # ponytail: 1600 px keeps the tags readable
+    k = _shrunk(img.width)
     if k < 1:
         img = img.resize((round(img.width * k), round(img.height * k)))
     buf = io.BytesIO()
@@ -696,7 +714,13 @@ def _point(win: Any, app: str, args: dict[str, Any]) -> Any:
         return why
     if any(e.password for e in _snapshot(win, fresh=True)):
         return "A password field is on screen, so I won't send a picture of it. Click it yourself."
-    found = _locate(win, target)
+    if args.get("at"):  # the caller saw the picture itself (solomon/cli/act_cmd.py)
+        spot = _spot(win, args["at"])
+        if spot is None:
+            return "Nothing was clicked: that spot is outside the window's picture."
+        found = spot, "the spot given"
+    else:
+        found = _locate(win, target)
     if found is None:
         return f"I looked but couldn't see “{target}” in {win.Name}."
     at, how = found

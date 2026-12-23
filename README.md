@@ -171,6 +171,31 @@ there stops it too.
 `http://127.0.0.1:8000/solomon`. For work on the HUD itself, `.venv/bin/solomon gui`
 runs Vite's dev server with hot reload at `http://localhost:5173/solomon`.
 
+## From a command line
+
+The same eyes and hands without the voice or the AI model: for you, or for an AI
+agent that can run commands and look at a picture, such as Claude Code. It costs no
+tokens of Solomon's own.
+
+Solomon's server must be running: open the app, or run `.venv/bin/solomon serve`,
+which has no microphone. macOS gives Accessibility and Screen Recording to the app
+that started the server (Solomon, or the terminal app you ran `serve` in).
+
+```bash
+.venv/bin/solomon open Finder
+.venv/bin/solomon look Finder             # the window's items, numbered, and a picture's path
+.venv/bin/solomon click 5                 # an item by its number, or by its exact name
+.venv/bin/solomon click "the star" --at 310,95   # no number: its spot in the picture
+.venv/bin/solomon type "Hello" --field 7
+.venv/bin/solomon keys cmd+s
+.venv/bin/solomon look browser            # the page in Chrome, through the extension
+.venv/bin/solomon save-image 12 --folder Documents
+```
+
+A command without `--app` works in the window last looked at. Look again after a step
+that changed the window: its numbers are new. Anything that spends money is not done;
+it says so and leaves it to you.
+
 ## Check it
 
 ```bash

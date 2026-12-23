@@ -16,6 +16,7 @@ import re
 import sqlite3
 import threading
 import time
+from pathlib import Path
 from typing import Any
 
 from solomon.core.paths import get_config_dir
@@ -156,16 +157,16 @@ def log_action(channel: str, tool: str, args: Any, result: str) -> None:
         )
 
 
-def keep_picture(channel: str, jpeg_b64: str) -> None:
+def keep_picture(channel: str, jpeg_b64: str) -> Path | None:
     """Keep a window picture the model was shown, beside the action log, so a wrong
     click can be compared with what it saw: one JPEG in the pictures folder, named
     by its time, and a "picture" row in the log naming it. Only the newest
-    SOLOMON_KEEP_PICTURES (300) stay; 0 keeps none."""
+    SOLOMON_KEEP_PICTURES (300) stay; 0 keeps none. Returns the file."""
     import base64
 
     keep = int(os.environ.get("SOLOMON_KEEP_PICTURES", "300"))
     if keep <= 0:
-        return
+        return None
     folder = get_config_dir() / "pictures"
     folder.mkdir(mode=0o700, exist_ok=True)
     now = time.time()
@@ -176,6 +177,7 @@ def keep_picture(channel: str, jpeg_b64: str) -> None:
     for old in sorted(folder.glob("*.jpg"))[:-keep]:
         old.unlink(missing_ok=True)
     log_action(channel, "picture", {"file": path.name}, "shown to the model")
+    return path
 
 
 def recent_actions(limit: int = 100) -> list[dict[str, Any]]:

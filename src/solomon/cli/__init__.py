@@ -1,10 +1,11 @@
-"""Command-line interface for Solomon: ``solomon serve`` and ``solomon gui``."""
+"""Command-line interface for Solomon: its server, and the computer step by step."""
 
 from __future__ import annotations
 
 import click
 
 import solomon
+from solomon.cli.act_cmd import COMMANDS
 from solomon.cli.gui_cmd import gui
 from solomon.cli.serve import serve
 
@@ -22,6 +23,8 @@ def cli(verbose: bool, quiet: bool) -> None:
 
 cli.add_command(serve, "serve")
 cli.add_command(gui, "gui")
+for _command in COMMANDS:
+    cli.add_command(_command)
 
 
 def main() -> None:

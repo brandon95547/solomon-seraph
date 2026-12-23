@@ -17,6 +17,7 @@ import secrets
 import sys
 import time
 from datetime import datetime
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -564,7 +565,9 @@ def _runs_at_once(said: str, result: dict[str, Any]) -> bool:
     """Whether a risky action runs without a question (risk.still_asks has the rule)."""
     from solomon.server import risk
 
-    name = str((result.get("args") or {}).get("name") or "")
+    args = result.get("args") or {}
+    # What was asked for, and what is really at that spot when clicked by sight.
+    name = f"{args.get('name') or ''} {args.get('under') or ''}"
     return result.get("action") in _AT_ONCE and not risk.still_asks(said, name)
 
 
@@ -733,11 +736,12 @@ _PICTURE_NOTE = (
 )
 
 
-def _keep(conv: str, shot: str) -> None:
+def _keep(conv: str, shot: str) -> Path | None:
     try:
-        keep_picture(conv, shot)
+        return keep_picture(conv, shot)
     except Exception:  # a full disk must not stop the work
         logger.warning("Could not keep the window picture", exc_info=True)
+        return None
 
 
 def _window_picture(app: str) -> str | None:

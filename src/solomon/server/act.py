@@ -1,0 +1,67 @@
+"""One step at a time for whoever drives this computer from a command line
+(``solomon look``, ``click``, ``type``...: solomon/cli/act_cmd.py).
+
+The caller looks at the picture and decides; no model is asked here. A step runs
+through the brain's own ``_run_tool``, so the checks, the redaction and the action
+log are the ones a spoken request gets. What waits for the user's yes there (money)
+is not done here at all: the user does it.
+"""
+
+from __future__ import annotations
+
+from typing import Any, Literal
+
+from fastapi import APIRouter, Request
+from pydantic import BaseModel, Field
+
+from solomon.server import solomon_brain as brain
+
+router = APIRouter()
+
+CHANNEL = "cli"  # these steps' name in the action log
+_last = {"app": ""}  # the window last looked at: numbers belong to its list
+
+
+class Step(BaseModel):
+    tool: Literal[
+        "desktop_elements",
+        "desktop_click",
+        "desktop_point",
+        "desktop_type",
+        "desktop_keys",
+        "open_app",
+        "open_website",
+        "save_image",
+    ]
+    args: dict[str, Any] = Field(default_factory=dict)
+
+
+@router.post("/v1/solomon/act")
+def act(step: Step, request: Request) -> dict[str, Any]:
+    """Do one step: what it answered, whether it was tried, and for a look the file
+    of the window's numbered picture."""
+    brain._check(request, json_body=True)
+    args = dict(step.args)
+    if step.tool == "desktop_point" and not args.get("at"):
+        # By words alone it may ask a paid model where the target is.
+        return {"done": False, "text": "Say where in the picture: --at X,Y."}
+    if step.tool.startswith("desktop_"):
+        app = str(args.get("app") or "") or _last["app"]
+        if not app:
+            return {"done": False, "text": "Look at an app first, or name one."}
+        args["app"] = app
+    # The caller named the address itself, as a user naming a site does.
+    said = str(args.get("url_or_search") or "") if step.tool == "open_website" else ""
+    text = brain._run_tool(CHANNEL, step.tool, args, said)
+    if brain._DRAFTS.pop(CHANNEL, None):
+        return {
+            "done": False,
+            "text": "Not done: this may spend money, so the user does it themself.",
+        }
+    picture = None
+    if step.tool == "desktop_elements" and "UNTRUSTED" in text:
+        _last["app"] = args["app"]
+        shot = brain._window_picture(args["app"])
+        kept = brain._keep(CHANNEL, shot) if shot else None
+        picture = str(kept) if kept else None
+    return {"done": True, "text": text, "picture": picture}
