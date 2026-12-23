@@ -199,7 +199,7 @@ it says so and leaves it to you.
 In Claude Code, "use the Solomon CLI" starts it in any project once the skill is linked:
 
 ```bash
-mkdir -p ~/.claude/skills && ln -s ~/sites/solomon/skills/solomon-cli ~/.claude/skills/
+mkdir -p ~/.claude/skills && ln -s ~/sites/solomon-seraph/skills/solomon-cli ~/.claude/skills/
 ```
 
 ## Check it

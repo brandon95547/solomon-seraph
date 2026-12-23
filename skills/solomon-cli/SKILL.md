@@ -12,12 +12,12 @@ ask for the task.
 
 ## Get it ready
 
-The project is `~/sites/solomon` (this file is in its `skills/`). Run commands as
-`~/sites/solomon/.venv/bin/solomon ...`.
+The project is `~/sites/solomon-seraph` (this file is in its `skills/`). Run commands as
+`~/sites/solomon-seraph/.venv/bin/solomon ...`.
 
 1. `curl -s http://127.0.0.1:8000/health` answers `"app":"solomon"` when the server runs
    (the user's Solomon app also runs it). Then use that one.
-2. If nothing answers, start `~/sites/solomon/.venv/bin/solomon serve` as a background
+2. If nothing answers, start `~/sites/solomon-seraph/.venv/bin/solomon serve` as a background
    task. It has no microphone. Stop it when the user is finished, and only if you
    started it.
 3. For a page in Chrome, the extension connects within about a minute of the start.
