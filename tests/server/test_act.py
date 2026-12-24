@@ -147,7 +147,9 @@ def test_attach_gives_the_page_a_file_that_is_there(shell, monkeypatch, tmp_path
     monkeypatch.setattr(act.browser_link, "connected", lambda: True)
     monkeypatch.setattr(act, "log_action", lambda *_a: None)
     monkeypatch.setattr(
-        act.browser_page, "attach", lambda paths: given.extend(paths) or "Attached."
+        act.browser_page,
+        "attach",
+        lambda paths, _app: given.extend(paths) or "Attached.",
     )
     assert solomon("attach", str(picture)).output == "Attached.\n"
     assert given == [str(picture.resolve())]

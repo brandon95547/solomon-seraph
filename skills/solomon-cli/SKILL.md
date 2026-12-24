@@ -37,12 +37,15 @@ solomon type "text" --field 7
 solomon keys cmd+s
 solomon look chrome                 # the page in the user's Chrome; or firefox
 solomon look browser                # the one of them last looked at
+solomon look tab:x.com/home         # one Chrome tab by its address: later steps stay in it
 solomon look "chrome window"        # its own menus and windows; or "firefox window"
 solomon save-image 12 --folder Documents
 solomon attach ~/picture.png        # give the page a file, with no file window
 ```
 
 - Read the picture file after each `look`, before acting on it.
+- For more than a step or two in Chrome, use `tab:` and the start of its address, so the
+  user can use other tabs meanwhile. `chrome` is whichever tab they have in front.
 - Numbers belong to the last `look`: look again after a step that changed the window.
 - Each answer says what the step changed. If nothing changed, look and try another way.
 - Look once more before saying a task is done.

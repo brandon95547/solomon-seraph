@@ -1,7 +1,7 @@
 // What Solomon's extension does in any browser. The Solomon app on this Mac hands out one
-// command at a time; this does it in the tab the user has in front and answers. No model is
-// here. How a click, a key, a file or a picture reaches the page is the browser's own
-// (`hands`: chrome-hands.js, firefox/hands.js).
+// command at a time; this does it in the tab the user has in front, or in the one the app
+// names, and answers. No model is here. How a click, a key, a file or a picture reaches the
+// page is the browser's own (`hands`: chrome-hands.js, firefox/hands.js).
 import { api, inPage, sleep } from './api.js';
 import {
   aimInPage,
@@ -46,9 +46,31 @@ async function frontTab() {
   return tab;
 }
 
-/** The page and the tab in front, as one thing to compare. A page that is loading has nothing to say yet. */
-async function observe() {
-  const tab = await frontTab().catch(() => null);
+const NOT_THERE = 'That tab is closed, or no longer on a web page. Look at it again by its address.';
+
+/** The tab a command is for: the one it names by its id, wherever that is, or the one in front. */
+async function tabOf({ tab: id }) {
+  if (!id) return frontTab();
+  const tab = await api.tabs.get(id).catch(() => null);
+  if (!tab || !/^https?:/.test(tab.url ?? '')) throw new Error(NOT_THERE);
+  return tab;
+}
+
+const bare = (address) => address.replace(/^https?:\/\/(www\.)?/, '');
+
+/** The one open tab whose address starts with `address`. */
+async function tabAt(address) {
+  const open = (await api.tabs.query({})).filter(
+    (tab) => /^https?:/.test(tab.url ?? '') && bare(tab.url).startsWith(bare(address)),
+  );
+  if (!open.length) throw new Error(`No open tab is at ${address}.`);
+  if (open.length > 1) throw new Error(`${open.length} open tabs are at ${address}. Give more of the address.`);
+  return open[0];
+}
+
+/** The page and the tab a command is for, as one thing to compare. A page that is loading has nothing to say yet. */
+async function observe(input) {
+  const tab = await tabOf(input).catch(() => null);
   const page = tab && (await inPage(tab.id, observeInPage).catch(() => null));
   return { tab: tab?.id, title: tab?.title ?? '', ...page };
 }
@@ -81,13 +103,13 @@ function differences(before, after) {
 }
 
 /** What became different since `before`: watched until something does, then left to finish. */
-async function whatChanged(before) {
+async function whatChanged(before, input) {
   const end = Date.now() + WATCH_MS;
   for (;;) {
-    let found = differences(before, await observe());
+    let found = differences(before, await observe(input));
     if (found.length) {
       await sleep(SETTLE_MS);
-      found = differences(before, await observe());
+      found = differences(before, await observe(input));
       if (found.length) return found;
     }
     if (Date.now() > end) return [];
@@ -136,19 +158,20 @@ const commands = {
     return { title: (await loaded(mine.id)).title, was: 'moved' };
   },
 
-  /** The numbered list of what can be used on the page in front, and its text. */
-  async elements() {
-    const tab = await frontTab();
-    return { title: tab.title, address: tab.url, ...(await inPage(tab.id, listInPage, [MOST_ITEMS])) };
+  /** The numbered list of what can be used on the page in front, or on the one `at` an address, and its text. */
+  async elements({ at }) {
+    const tab = await (at ? tabAt(at) : frontTab());
+    return { tab: tab.id, title: tab.title, address: tab.url, ...(await inPage(tab.id, listInPage, [MOST_ITEMS])) };
   },
 
-  async click({ number, right, double }) {
-    const tab = await frontTab();
+  async click(input) {
+    const { number, right, double } = input;
+    const tab = await tabOf(input);
     // Aimed first: what is compared before and after is the item itself, too.
     const aim = await aimAt(tab, number);
-    const before = await observe();
+    const before = await observe(input);
     const { askedForFile, opened } = await hands.press(tab, aim, { right, double });
-    const changed = await whatChanged(before);
+    const changed = await whatChanged(before, input);
     if (opened && !changed.length) changed.push('a new tab opened');
     // In a field, the click's whole effect is the cursor: that is not "nothing".
     if (!changed.length && aim.typed && !right) changed.push('the cursor is in it now');
@@ -156,26 +179,28 @@ const commands = {
   },
 
   /** Types into item `number`, or where the cursor is. `clear` replaces what the field holds. */
-  async type({ number, text, clear }) {
-    const tab = await frontTab();
+  async type(input) {
+    const { number, text, clear } = input;
+    const tab = await tabOf(input);
     if (number) await hands.press(tab, await aimAt(tab, number));
     const field = await inPage(tab.id, cursorInPage, [Boolean(clear)]);
     if (!field.typed) throw new Error('Nothing that takes typing has the cursor. Give the number of the field.');
     if (field.secret) throw new Error('That field is for a password or a code: the user types it themselves.');
     if (text) await hands.insert(tab, text);
-    else if (clear) await commands.keys({ keys: 'backspace' });
+    else if (clear) await commands.keys({ keys: 'backspace', tab: input.tab });
     const now = await inPage(tab.id, cursorInPage, [false]);
     return { title: tab.title, field: field.name, holds: now.typed ? now.holds : null };
   },
 
-  async keys({ keys }) {
-    const tab = await frontTab();
-    const before = await observe();
+  async keys(input) {
+    const { keys } = input;
+    const tab = await tabOf(input);
+    const before = await observe(input);
     await hands.keys(tab, keys);
     // A scrolling key that moved nothing (the cursor sat where keys don't scroll) scrolls all the same.
     const way = SCROLL_KEYS[keys];
     if (way) {
-      const changed = await whatChanged(before);
+      const changed = await whatChanged(before, input);
       if (changed.length) return { title: tab.title, changed };
       const { moved } = await inPage(tab.id, scrollInPage, [way]);
       const scrolled = `the page scrolled ${way}: list it again to see what is there now`;
@@ -184,26 +209,28 @@ const commands = {
         changed: moved ? [scrolled] : [`this is the ${way === 'down' ? 'end' : 'top'} of the page`],
       };
     }
-    return { title: tab.title, changed: await whatChanged(before) };
+    return { title: tab.title, changed: await whatChanged(before, input) };
   },
 
   /** Gives the page files: to its request for one, or to its own file input. */
-  async attach({ paths, files }) {
-    const tab = await frontTab();
-    const before = await observe();
+  async attach(input) {
+    const { paths, files } = input;
+    const tab = await tabOf(input);
+    const before = await observe(input);
     await hands.attach(tab, { paths, files });
-    return { title: tab.title, changed: await whatChanged(before) };
+    return { title: tab.title, changed: await whatChanged(before, input) };
   },
 
   /** A picture of the page as it is now, and where each listed item is on it. */
-  async picture() {
-    const tab = await frontTab();
+  async picture(input) {
+    const tab = await tabOf(input);
     return { jpeg: await hands.picture(tab), ...(await inPage(tab.id, boxesInPage)) };
   },
 
   /** The file of the picture that item `number` is or holds, as the site serves it to the user. */
-  async image({ number }) {
-    const tab = await frontTab();
+  async image(input) {
+    const { number } = input;
+    const tab = await tabOf(input);
     const found = await inPage(tab.id, pictureInPage, [number]);
     if (found.error) throw new Error(found.error);
     // One the page made itself can only be read there; any other is fetched as the user's browser would.

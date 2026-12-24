@@ -6,6 +6,9 @@ browser, it is done here instead of through the Mac's accessibility: the list is
 the page's own controls, a click lands on the control itself, and nothing needs a
 permission. Results read as desktop_control's do, since the brain's guards read
 them. Whatever this doesn't take (None) goes the Mac's way as before.
+
+"tab:" and the start of an address names one tab of Chrome's: it is worked wherever it
+is, while the user has another in front, and nothing meant for it goes anywhere else.
 """
 
 from __future__ import annotations
@@ -22,6 +25,7 @@ from solomon.server import browser_link
 from solomon.server.desktop_shared import NOTHING, as_listed, norm, quote
 from solomon.server.risk import risky_name
 
+_TAB = "tab:"
 _ANY = {"browser", "the browser", "my browser", "web browser"}
 _NAMES = {
     "chrome": {"chrome", "google chrome"},
@@ -88,6 +92,7 @@ class _Page:
 
     items: list[dict[str, Any]] = field(default_factory=list)
     password: bool = False
+    tab: int | None = None  # Chrome's id of it, where it was named by its address
 
 
 _PAGES = {browser: _Page() for browser in _NAMES}
@@ -97,17 +102,38 @@ _last = {"browser": ""}  # the browser whose page was last listed
 def _in_use() -> str:
     """The browser meant when none is named: the one last looked at, else the first
     that is there."""
-    order = [_last["browser"], *_PAGES]
+    order = [_last["browser"], *_NAMES]
     return next((b for b in order if b and browser_link.connected(b)), "")
 
 
 def _browser(app: str) -> str:
-    """The browser whose page *app* names, when the extension is in it."""
+    """The browser whose page *app* names, or the one tab ("tab:..."), when the
+    extension is in it."""
+    if tab := _tab(app):
+        return tab if browser_link.connected("chrome") else ""
     name = norm(app)
     if name in _ANY:
         return _in_use()
     named = next((b for b, names in _NAMES.items() if name in names), "")
     return named if named and browser_link.connected(named) else ""
+
+
+def _tab(app: str) -> str:
+    """*app* where it names one tab by its address, else nothing."""
+    app = app.strip()
+    return app if app.startswith(_TAB) and app != _TAB else ""
+
+
+def _ask(browser: str, command: str, **given: Any) -> dict[str, Any]:
+    """Have the extension do *command* in *browser*'s front tab, or in the one tab."""
+    if not _tab(browser):
+        return browser_link.call(browser, command, **given)
+    if command == "elements":
+        return browser_link.call("chrome", command, at=browser.removeprefix(_TAB))
+    page = _PAGES.get(browser)
+    if page is None or page.tab is None:
+        raise browser_link.BrowserError("Look at that tab first.")
+    return browser_link.call("chrome", command, tab=page.tab, **given)
 
 
 def handles(app: str) -> bool:
@@ -125,7 +151,8 @@ def as_app(app: str) -> str:
 
 
 def _window(browser: str, title: str) -> str:
-    return f"{title} - {browser_link.LINES[browser].title}"
+    line = browser_link.LINES["chrome" if _tab(browser) else browser]
+    return f"{title} - {line.title}"
 
 
 def _number(page: _Page, given: Any) -> int | None:
@@ -161,9 +188,12 @@ def _target(page: _Page, args: dict[str, Any], key: str) -> tuple[int | None, st
 
 
 def _elements(browser: str) -> dict[str, Any]:
-    page = browser_link.call(browser, "elements")
+    page = _ask(browser, "elements")
     _PAGES[browser] = _Page(page["items"], bool(page.get("password")))
-    _last["browser"] = browser
+    if _tab(browser):
+        _PAGES[browser].tab = page["tab"]
+    else:
+        _last["browser"] = browser
     out: dict[str, Any] = {
         "window": _window(browser, page["title"]),
         "elements": [
@@ -201,7 +231,7 @@ def _changed(done: dict[str, Any]) -> str:
 def click(args: dict[str, Any]) -> str:
     """Press the item *args* numbers (also after a yes), and say what that changed."""
     browser = args.get("browser") or "chrome"
-    done = browser_link.call(
+    done = _ask(
         browser,
         "click",
         number=args["number"],
@@ -214,13 +244,13 @@ def click(args: dict[str, Any]) -> str:
         else ""
     )
     name = quote(args["name"])
-    menu = _RIGHT_CLICKED[browser] if args.get("right") else ""
+    menu = _RIGHT_CLICKED.get(browser, "") if args.get("right") else ""
     where = _window(browser, done["title"])
     return f"Clicked {name} in {where}{_changed(done)}.{file}{menu}"
 
 
 def _click(browser: str, args: dict[str, Any], key: str = "name") -> Any:
-    page = _PAGES[browser]
+    page = _PAGES.setdefault(browser, _Page())
     n, why = _target(page, args, key)
     if n is None:
         return why or "Say which item to click: its number from desktop_elements."
@@ -253,13 +283,11 @@ def _type(browser: str, args: dict[str, Any]) -> str:
             "I don't type passwords, PINs, codes or card numbers. Please type that "
             "yourself."
         )
-    page = _PAGES[browser]
+    page = _PAGES.setdefault(browser, _Page())
     n, why = _target(page, args, "field")
     if n is None and why:
         return why
-    done = browser_link.call(
-        browser, "type", number=n, text=text, clear=bool(args.get("clear"))
-    )
+    done = _ask(browser, "type", number=n, text=text, clear=bool(args.get("clear")))
     name = done.get("field") or (page.items[n - 1]["name"] if n else "")
     where = quote(name) if name else "the field"
     if n is None:
@@ -277,7 +305,7 @@ def _keys(browser: str, keys: str) -> str | None:
     combo = keys.strip().lower().replace(" ", "")
     if not _PAGE_KEYS.match(combo):
         return None
-    done = browser_link.call(browser, "keys", keys=combo)
+    done = _ask(browser, "keys", keys=combo)
     where = _window(browser, done["title"])
     if not done.get("changed"):
         return f"Pressed {combo} in {where}; {NOTHING}."
@@ -285,7 +313,8 @@ def _keys(browser: str, keys: str) -> str | None:
 
 
 def _save_image(args: dict[str, Any]) -> str:
-    browser = _in_use()
+    tab = _tab(str(args.get("app") or ""))
+    browser = _browser(tab) if tab else _in_use()
     if not browser:
         return (
             "Solomon's extension isn't answering in the browser, so this can't be "
@@ -299,7 +328,7 @@ def _save_image(args: dict[str, Any]) -> str:
             "the list."
         )
     try:
-        got = browser_link.call(browser, "image", number=n)
+        got = _ask(browser, "image", number=n)
     except browser_link.BrowserError as exc:
         return str(exc)
     wanted = str(args.get("folder") or "Downloads").strip().title()
@@ -328,7 +357,18 @@ def run(name: str, args: dict[str, Any], said: str = "") -> Any:
 
 
 def desktop_tool(name: str, args: dict[str, Any]) -> Any:
-    """A desktop tool in the page, or None when it is for the Mac's own way."""
+    """A desktop tool in the page, or None when it is for the Mac's own way. The Mac's
+    way works what is in front, so nothing meant for one tab is left to it."""
+    tab = _tab(str(args.get("app", "") or ""))
+    if tab and not _browser(tab):
+        return "Solomon's extension isn't answering in Chrome: that tab can't be used."
+    done = _in_page(name, args)
+    if tab and done is None:
+        return "Not done: that can't be done in a tab named by its address."
+    return done
+
+
+def _in_page(name: str, args: dict[str, Any]) -> Any:
     browser = _browser(str(args.get("app", "") or ""))
     if not browser:
         return None
@@ -341,7 +381,7 @@ def desktop_tool(name: str, args: dict[str, Any]) -> Any:
             return _type(browser, args)
         if name == "desktop_keys":
             return _keys(browser, str(args.get("keys", "")))
-        if name == "desktop_point" and args.get("at"):
+        if name == "desktop_point" and args.get("at") and not _tab(browser):
             # The page's picture is not the window's: a spot in it is elsewhere.
             return (
                 "Nothing was clicked: in a page, click by number or by name. For a "
@@ -351,7 +391,7 @@ def desktop_tool(name: str, args: dict[str, Any]) -> Any:
             quoted = re.search(
                 r"[\"“‘]([^\"“”‘’]{2,80})[\"”’]", str(args.get("target", ""))
             )
-            if quoted and _named(_PAGES[browser], quoted.group(1))[0]:
+            if quoted and _named(_PAGES.get(browser, _Page()), quoted.group(1))[0]:
                 return _click(browser, {**args, "name": quoted.group(1)})
     except browser_link.BrowserError as exc:
         return str(exc)
@@ -376,11 +416,17 @@ def open_site(url: str) -> str | None:
     return f"{urlparse(url).hostname} {how}: {_window(browser, done['title'])}."
 
 
-def attach(paths: list[str]) -> str:
-    """Give the page in front these files, with no file window."""
-    browser = _in_use()
+def attach(paths: list[str], app: str = "") -> str:
+    """Give the page in front, or the one tab *app* names, these files, with no file
+    window."""
+    tab = _tab(app)
+    browser = tab or _in_use()
     try:
-        done = browser_link.attach(browser, paths)
+        done = (
+            _ask(tab, "attach", paths=paths)
+            if tab
+            else browser_link.attach(browser, paths)
+        )
     except browser_link.BrowserError as exc:
         return str(exc)
     return f"Attached to the page in {_window(browser, done['title'])}{_changed(done)}."
@@ -392,10 +438,11 @@ def picture(app: str) -> str | None:
     from PIL import Image, ImageDraw, ImageFont
 
     browser = _browser(app)
-    if not browser or _PAGES[browser].password or not _PAGES[browser].items:
+    page = _PAGES.get(browser)
+    if not page or page.password or not page.items:
         return None
     try:
-        shot = browser_link.call(browser, "picture")
+        shot = _ask(browser, "picture")
     except browser_link.BrowserError:
         return None
     img = Image.open(io.BytesIO(base64.b64decode(shot["jpeg"]))).convert("RGB")

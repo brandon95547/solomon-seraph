@@ -8,6 +8,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+`solomon look tab:<address>` works one Chrome tab by its address while the user has
+another in front. Every step after it stays in that tab: none falls back to the one in
+front.
+
 ### Removed
 
 Solomon now does computer control by voice and nothing else

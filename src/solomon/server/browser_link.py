@@ -2,8 +2,9 @@
 
 The extension has no model and takes no orders from pages: it asks this server for
 the next command (POST /next, held open a few seconds), does it in the tab the user
-has in front, and answers (POST /done). Each browser has its own line, told apart by
-the Origin the browser itself puts on the request, which must come from this Mac.
+has in front, or in the one the command names, and answers (POST /done). Each
+browser has its own line, told apart by the Origin the browser itself puts on the
+request, which must come from this Mac.
 
 In Chrome that Origin is the extension's fixed id, so only Solomon's own may ask.
 Firefox gives every installed extension a random one: there any extension of the
@@ -78,8 +79,8 @@ def outdated() -> bool:
 
 
 def call(browser: str, command: str, **given: Any) -> dict[str, Any]:
-    """Have the extension in *browser* do *command* in the front tab; its answer, or
-    BrowserError."""
+    """Have the extension in *browser* do *command*, in the front tab unless
+    *given* names one; its answer, or BrowserError."""
     line = LINES[browser]
     with line.one:
         number = next(_ids)

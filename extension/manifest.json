@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Solomon",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Solomon's hands in Chrome: it reads the page and clicks, types and attaches files for the Solomon app on this Mac.",
   "minimum_chrome_version": "120",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAulUcwjiKgAd43v5tVqHEFDVmb/o9HhuNYogeCOKSWNybdfxhScOXsQmCsNh/mFyFrJmztlo93r9Pco0OtrZc+qVfN70dB1HlVXjLmXiVwGurBJrkPnceu0Bvz9HVutfzs0MV6fx0icHs7+pgihKYs+/6bXUNeUeu8St2okxQgZu5Ybg3h2qsJz0LT8K2L9eq7hz2HxA6IKOjBfkREZYXkppwJvYd2VBrRgAxjnocX9dvJn9i/DIzYwTrHK9ATbC/Mkg/ihBBnvucwaKdO7bPfLmH0AksJf57Th3aRm8fE9J4uccQNCWhZ4oEm6FA1nvwQeD1dt4WVn/wiN3/aMIRQwIDAQAB",

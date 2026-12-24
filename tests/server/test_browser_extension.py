@@ -353,3 +353,39 @@ def test_the_firefox_package_holds_all_it_imports(tmp_path):
             if (other := (file.parent / name).resolve()) not in seen:
                 todo.append(other)
     assert {f.resolve() for f in folder.rglob("*.js")} == {f.resolve() for f in seen}
+
+
+def test_one_tab_is_worked_by_its_address_and_nothing_goes_elsewhere(monkeypatch):
+    asked = []
+
+    def call(browser, command, **given):
+        asked.append((browser, command, given))
+        return {**PAGE, "tab": 7} if command == "elements" else {"title": "Home / X"}
+
+    monkeypatch.setattr(browser_link, "call", call)
+    monkeypatch.setattr(browser_link.LINES["chrome"], "seen", 9e12)
+    monkeypatch.setattr(browser_page, "_PAGES", {})
+    tab = {"app": "tab:x.com/home"}
+
+    # Nothing was listed in it yet: no number of another page's counts.
+    assert "no item" in browser_page.desktop_tool("desktop_click", {**tab, "id": 1})
+    assert asked == []
+    browser_page.desktop_tool("desktop_elements", tab)
+    assert asked.pop() == ("chrome", "elements", {"at": "x.com/home"})
+    said = browser_page.desktop_tool("desktop_click", {**tab, "id": 1})
+    assert said.startswith("Clicked “Profile” in Home / X")
+    assert asked[-1][1] == "click" and asked.pop()[2]["tab"] == 7
+    browser_page.desktop_tool("desktop_keys", {**tab, "keys": "pagedown"})
+    assert asked.pop()[2] == {"tab": 7, "keys": "pagedown"}
+    browser_page.attach(["/a.png"], tab["app"])
+    assert asked.pop() == ("chrome", "attach", {"tab": 7, "paths": ["/a.png"]})
+
+    # The Mac's own way works what is in front: never for a tab.
+    said = browser_page.desktop_tool("desktop_keys", {**tab, "keys": "enter"})
+    assert said.startswith("Not done")
+    monkeypatch.setattr(browser_link.LINES["chrome"], "seen", 0.0)
+    said = browser_page.desktop_tool("desktop_click", {**tab, "id": 1})
+    assert "isn't answering" in said and asked == []
+    monkeypatch.setattr(browser_link.LINES["firefox"], "seen", 9e12)
+    assert "isn't answering" in browser_page.run("save_image", {**tab, "id": 1})
+    assert asked == []  # not the page in the other browser either

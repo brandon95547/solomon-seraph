@@ -132,7 +132,8 @@ it lists the page's real controls, a click lands on the control it names, typing
 goes into the field it names, and a file reaches a post with no file window. It
 needs neither Accessibility nor Screen Recording for that. The extension has no AI
 of its own: it only does what the Solomon app on this Mac asks, in the tab you have
-in front. Everything outside the browser's pages (other apps, the browser's own tabs
+in front, or, from the command line, in one Chrome tab named by its address.
+Everything outside the browser's pages (other apps, the browser's own tabs
 and menus) still goes through the Mac, as before, and so does a browser without the
 extension.
 
@@ -211,13 +212,15 @@ that started the server (Solomon, or the terminal app you ran `serve` in).
 .venv/bin/solomon keys cmd+s
 .venv/bin/solomon look chrome             # the page in Chrome, through the extension
 .venv/bin/solomon look firefox            # the page in Firefox
+.venv/bin/solomon look tab:x.com/home     # one Chrome tab by its address, while you use another
 .venv/bin/solomon look browser            # the one last looked at
 .venv/bin/solomon save-image 12 --folder Documents
 .venv/bin/solomon attach ~/Desktop/picture.png   # a file for the page, no file window
 ```
 
 A command without `--app` works in the window last looked at. Look again after a step
-that changed the window: its numbers are new. Anything that spends money is not done;
+that changed the window: its numbers are new. After `look tab:...`, every step goes to
+that tab and never to the one in front. Anything that spends money is not done;
 it says so and leaves it to you.
 
 In Claude Code, "use the Solomon CLI" starts it in any project once the skill is linked:

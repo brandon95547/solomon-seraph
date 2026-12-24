@@ -71,7 +71,9 @@ def look(app: str, port: int) -> None:
     """List APP's window, numbered, and save its picture with the same numbers.
 
     'chrome' and 'firefox' are the page in that browser, and 'browser' the one last
-    looked at; 'chrome window' and 'firefox window' are the browser's own menus.
+    looked at; 'tab:' and the start of an address (tab:x.com/home) is that one tab of
+    Chrome's, worked while another is in front; 'chrome window' and 'firefox window'
+    are the browser's own menus.
     """
     answer = _send("desktop_elements", app=app)
     click.echo(_readable(answer["text"]))

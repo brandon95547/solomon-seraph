@@ -51,6 +51,8 @@ def act(step: Step, request: Request) -> dict[str, Any]:
     if step.tool == "desktop_point" and not args.get("at"):
         # By words alone it may ask a paid model where the target is.
         return {"done": False, "text": "Say where in the picture: --at X,Y."}
+    if step.tool == "save_image":
+        args["app"] = _last["app"]  # the number is from its list
     if step.tool.startswith("desktop_"):
         app = str(args.get("app") or "") or _last["app"]
         if not app:
@@ -83,6 +85,6 @@ def _attach(path: Path) -> dict[str, Any]:
             "done": False,
             "text": "Solomon's extension isn't answering in the browser.",
         }
-    text = browser_page.attach([str(path.resolve())])
+    text = browser_page.attach([str(path.resolve())], _last["app"])
     log_action(CHANNEL, "attach", {"file": path.name}, text)
     return {"done": True, "text": text}
