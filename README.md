@@ -176,7 +176,8 @@ the folder with `START HERE.md`; `SOLOMON_COMPANY_READ` names other folders it m
 read, and `SOLOMON_COMPANY_FILES` folders it may attach files from (commas
 between). Solomon reads START HERE and the pages it names, follows the job's steps
 in Chrome, and writes `Work log.md` and `Media Library/Published videos.md` in the
-formats Screen Pilot writes. What it reads there goes to the AI provider.
+formats Screen Pilot writes. `SOLOMON_COMPANY_PUBLISHED` names another place for the
+list of published videos. What it reads there goes to the AI provider.
 
 ## Stop it
 

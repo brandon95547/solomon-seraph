@@ -2,12 +2,13 @@
 
 The same folder Screen Pilot's server reads (its server/files.js, work-log.js and
 published-videos.js), in the same formats, so a job either of them ran is seen by
-the other. Three settings in cloud-keys.env or the environment, folders with
+the other. Four settings in cloud-keys.env or the environment, folders with
 commas between:
 
   SOLOMON_COMPANY_FOLDER   the company folder: its pages are read, its log written
   SOLOMON_COMPANY_READ     other folders whose documents may be read
   SOLOMON_COMPANY_FILES    other folders searched for files to upload
+  SOLOMON_COMPANY_PUBLISHED  the page of published videos, if it is kept elsewhere
 
 A path never goes to the model: files go by a number from the last search, and a
 file reaches the page through Solomon's Chrome extension, or its path reaches a
@@ -318,7 +319,8 @@ def _mark_published(args: dict[str, Any]) -> str:
     reason = _one_line(re.sub(r"[;()]", " ", str(args.get("reason") or "")))
     added = []
     with _writing:
-        file = root / _PUBLISHED
+        elsewhere = setting("SOLOMON_COMPANY_PUBLISHED").strip()
+        file = Path(elsewhere).expanduser() if elsewhere else root / _PUBLISHED
         lines = (_page(file) or _PUBLISHED_HEAD).rstrip().split("\n")
         for title in videos:
             at = next(

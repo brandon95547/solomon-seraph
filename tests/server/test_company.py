@@ -1,5 +1,6 @@
 """The company's pages: found, read, logged and marked as Screen Pilot does it."""
 
+import os
 from datetime import datetime
 
 import pytest
@@ -20,6 +21,7 @@ def home(tmp_path, monkeypatch):
     monkeypatch.setenv("SOLOMON_COMPANY_FOLDER", str(root))
     monkeypatch.setenv("SOLOMON_COMPANY_FILES", str(videos))
     monkeypatch.delenv("SOLOMON_COMPANY_READ", raising=False)
+    monkeypatch.setattr(company, "setting", lambda n, d="": os.environ.get(n) or d)
     company._FOUND.clear()
     return root
 
@@ -90,6 +92,15 @@ def test_a_video_is_marked_on_its_platform_and_the_rest_is_left(home):
         "- DNA\n  On: Instagram\n- Freedom\n  On: Instagram\n\n"
         "## Series\n\n- Enuma Elish, episode 1\n  On: X (up to post 4)\n"
     )
+
+
+def test_the_published_list_can_be_kept_outside_the_company_folder(home, monkeypatch):
+    page = home.parent / "Content" / "Published videos.md"
+    monkeypatch.setenv("SOLOMON_COMPANY_PUBLISHED", str(page))
+    marked = {"videos": ["DNA"], "platform": "X", "status": "published"}
+    company.run("mark_published", marked, "")
+    assert "- DNA\n  On: X\n" in page.read_text(encoding="utf-8")
+    assert not (home / "Media Library" / "Published videos.md").exists()
 
 
 def test_the_company_tools_come_only_with_a_company_folder(home, monkeypatch):
