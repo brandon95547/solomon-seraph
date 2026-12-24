@@ -1,18 +1,26 @@
-"""The line to Solomon's Chrome extension (the repo's extension/ folder).
+"""The lines to Solomon's extension (the repo's extension/) in Chrome and in Firefox.
 
 The extension has no model and takes no orders from pages: it asks this server for
 the next command (POST /next, held open a few seconds), does it in the tab the user
-has in front, and answers (POST /done). Only that extension may ask: its Origin is
-its fixed id, and the request must come from this Mac.
+has in front, and answers (POST /done). Each browser has its own line, told apart by
+the Origin the browser itself puts on the request, which must come from this Mac.
+
+In Chrome that Origin is the extension's fixed id, so only Solomon's own may ask.
+Firefox gives every installed extension a random one: there any extension of the
+user's may ask, and no web page.
 """
 
 from __future__ import annotations
 
+import base64
 import itertools
 import json
+import mimetypes
 import queue
+import re
 import threading
 import time
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -23,44 +31,65 @@ from solomon.server.local_only import is_local
 
 # The id Chrome derives from the "key" in extension/manifest.json.
 EXTENSION_ORIGIN = "chrome-extension://opiplfniiciaoahkadnhjleooagkpihf"
+_FIREFOX_ORIGIN = re.compile(r"moz-extension://[0-9a-f-]{36}")
 HELD_S = 20.0  # how long a question for the next command is held open
 FRESH_S = HELD_S + 10  # asked within this long: the extension is there
 ANSWER_S = 30.0  # the longest a command may take
 
 router = APIRouter()
 
-_commands: queue.Queue[dict[str, Any]] = queue.Queue()
+MOST_FILE_BYTES = (
+    100_000_000  # what Firefox is handed at once: a file goes as its bytes
+)
+
+
+@dataclass
+class _Line:
+    """One browser's extension: what waits for it, and when it last asked."""
+
+    title: str
+    commands: queue.Queue[dict[str, Any]] = field(default_factory=queue.Queue)
+    one: threading.Lock = field(default_factory=threading.Lock)  # one thing at a time
+    seen: float = 0.0
+    outdated: bool = False
+
+
+# In the order they are asked when only "the browser" is named.
+LINES = {"chrome": _Line("Google Chrome"), "firefox": _Line("Mozilla Firefox")}
+
 _answers: dict[int, queue.Queue[dict[str, Any]]] = {}
 _ids = itertools.count(1)
-_one = threading.Lock()  # the page does one thing at a time
-_seen: dict[str, Any] = {"at": 0.0, "outdated": False}
 
 
 class BrowserError(RuntimeError):
     """The extension could not do it; the words are for the model."""
 
 
-def connected() -> bool:
-    """Chrome is open with the extension in it, asking for commands."""
-    return time.time() - _seen["at"] < FRESH_S
+def connected(browser: str = "") -> bool:
+    """*browser* (or, unnamed, any) is open with the extension in it, asking for
+    commands."""
+    lines = [LINES[browser]] if browser else LINES.values()
+    return any(time.time() - line.seen < FRESH_S for line in lines)
 
 
 def outdated() -> bool:
     """The extension in Chrome is the first one, which can't reload itself."""
-    return connected() and bool(_seen.get("outdated"))
+    return connected("chrome") and LINES["chrome"].outdated
 
 
-def call(command: str, **given: Any) -> dict[str, Any]:
-    """Have the extension do *command* in the front tab; its answer, or BrowserError."""
-    with _one:
+def call(browser: str, command: str, **given: Any) -> dict[str, Any]:
+    """Have the extension in *browser* do *command* in the front tab; its answer, or
+    BrowserError."""
+    line = LINES[browser]
+    with line.one:
         number = next(_ids)
         mine = _answers[number] = queue.Queue(maxsize=1)
-        _commands.put({"id": number, "command": command, "input": given})
+        line.commands.put({"id": number, "command": command, "input": given})
         try:
             answer = mine.get(timeout=ANSWER_S)
         except queue.Empty:
-            _seen["at"] = 0.0  # it stopped answering: the Mac's own way takes over
-            raise BrowserError("Chrome did not answer in time.") from None
+            line.seen = 0.0  # it stopped answering: the Mac's own way takes over
+            raise BrowserError(f"{line.title} did not answer in time.") from None
         finally:
             _answers.pop(number, None)
     if "error" in answer:
@@ -68,11 +97,37 @@ def call(command: str, **given: Any) -> dict[str, Any]:
     return answer.get("result") or {}
 
 
-def _check(request: Request) -> None:
+def attach(browser: str, paths: list[str]) -> dict[str, Any]:
+    """Give the page in front these files: Chrome takes their paths, Firefox only
+    their bytes."""
+    if browser != "firefox":
+        return call(browser, "attach", paths=paths)
+    if sum(Path(path).stat().st_size for path in paths) > MOST_FILE_BYTES:
+        raise BrowserError(
+            f"Firefox takes at most {MOST_FILE_BYTES // 1_000_000} MB from Solomon at "
+            "once. Use Chrome for this file, or the site's own file window."
+        )
+    files = [
+        {
+            "name": Path(path).name,
+            "kind": mimetypes.guess_type(path)[0] or "application/octet-stream",
+            "base64": base64.b64encode(Path(path).read_bytes()).decode(),
+        }
+        for path in paths
+    ]
+    return call(browser, "attach", files=files)
+
+
+def _check(request: Request) -> _Line:
+    """The line the request is on, once it is known to be an extension's on this Mac."""
     if not is_local(request.headers):
         raise HTTPException(status_code=403, detail="Host not allowed")
-    if request.headers.get("origin") != EXTENSION_ORIGIN:
-        raise HTTPException(status_code=403, detail="Only Solomon's extension")
+    origin = request.headers.get("origin") or ""
+    if origin == EXTENSION_ORIGIN:
+        return LINES["chrome"]
+    if _FIREFOX_ORIGIN.fullmatch(origin):
+        return LINES["firefox"]
+    raise HTTPException(status_code=403, detail="Only Solomon's extension")
 
 
 def _version() -> str:
@@ -87,26 +142,28 @@ def _version() -> str:
 @router.post("/v1/solomon/browser/next")
 async def next_command(request: Request) -> dict[str, Any]:
     """The next command for the extension, or nothing after HELD_S."""
-    _check(request)
+    line = _check(request)
     try:
         running = str((await request.json()).get("version", ""))
     except ValueError:
         running = ""  # 0.1.0 sent no version, and has no reload: the user reloads it
-    _seen["outdated"] = not running and bool(_version())
-    return await run_in_threadpool(_next, running)
+    line.outdated = not running and bool(_version())
+    return await run_in_threadpool(_next, line, running)
 
 
-def _next(running: str) -> dict[str, Any]:
-    if running and _version() and running != _version():
-        _seen["at"] = 0.0  # not there until it runs what this app expects
+def _next(line: _Line, running: str) -> dict[str, Any]:
+    # Chrome runs the repo's folder itself; Firefox a package a reload can't renew.
+    current = line is not LINES["chrome"] or running == _version()
+    if running and _version() and not current:
+        line.seen = 0.0  # not there until it runs what this app expects
         return {"id": -1, "command": "reload", "input": {}}
-    _seen["at"] = time.time()
+    line.seen = time.time()
     try:
-        command = _commands.get(timeout=HELD_S)
+        command = line.commands.get(timeout=HELD_S)
     except queue.Empty:
         return {}
     finally:
-        _seen["at"] = time.time()
+        line.seen = time.time()
     if command["id"] not in _answers:  # asked for too long ago: nobody waits for it
         return {}
     return command

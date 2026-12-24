@@ -22,6 +22,10 @@ package is now `solomon`, installed with `pip install -e .`.
 
 ### Added
 
+**Firefox.** Solomon's extension now works in Firefox too (`make firefox`), and
+`solomon look firefox` works the page in it. Chrome and Firefox can be open at once,
+each with its own numbers.
+
 **Vision mode.** Press **Vision mode** (under the core or the eye in the top bar) or
 say "Solomon, vision mode", and your webcam fills the HUD. Show Solomon anything and
 ask: calories in your food, whether the chicken is cooked, how your makeup looks,

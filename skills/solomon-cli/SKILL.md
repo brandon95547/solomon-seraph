@@ -1,6 +1,6 @@
 ---
 name: solomon-cli
-description: See and use the user's Mac step by step with Solomon's command line - open apps, look at a window's numbered screenshot, click, type, press keys, work a page in their Chrome. Use when the user says "use the Solomon CLI", "we're gonna use the CLI", "Solomon CLI", or asks for something to be done on their computer with Solomon (a misheard "Salomon CLI" counts).
+description: See and use the user's Mac step by step with Solomon's command line - open apps, look at a window's numbered screenshot, click, type, press keys, work a page in their Chrome or Firefox. Use when the user says "use the Solomon CLI", "we're gonna use the CLI", "Solomon CLI", or asks for something to be done on their computer with Solomon (a misheard "Salomon CLI" counts).
 ---
 
 # Solomon CLI
@@ -12,7 +12,8 @@ ask for the task.
 
 ## Get it ready
 
-The project is `~/sites/solomon-seraph` (this file is in its `skills/`). Run commands as
+The project is `~/sites/solomon-seraph`, or `~/sites/solomon` where that folder isn't
+there (this file is in its `skills/`). Run commands as
 `~/sites/solomon-seraph/.venv/bin/solomon ...`.
 
 1. `curl -s http://127.0.0.1:8000/health` answers `"app":"solomon"` when the server runs
@@ -20,7 +21,7 @@ The project is `~/sites/solomon-seraph` (this file is in its `skills/`). Run com
 2. If nothing answers, start `~/sites/solomon-seraph/.venv/bin/solomon serve` as a background
    task. It has no microphone. Stop it when the user is finished, and only if you
    started it.
-3. For a page in Chrome, the extension connects within about a minute of the start.
+3. For a page in Chrome or Firefox, the extension connects within about a minute of the start.
 
 If a step says a Mac permission is missing, tell the user which app needs it: the one
 that started the server.
@@ -34,8 +35,9 @@ solomon click 5                     # by number, or by exact name; --right, --do
 solomon click "the star" --at 310,95   # no number: its spot in the picture
 solomon type "text" --field 7
 solomon keys cmd+s
-solomon look browser                # the page in the user's Chrome
-solomon look "chrome window"        # Chrome's own menus and windows
+solomon look chrome                 # the page in the user's Chrome; or firefox
+solomon look browser                # the one of them last looked at
+solomon look "chrome window"        # its own menus and windows; or "firefox window"
 solomon save-image 12 --folder Documents
 solomon attach ~/picture.png        # give the page a file, with no file window
 ```

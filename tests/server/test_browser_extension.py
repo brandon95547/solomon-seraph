@@ -1,5 +1,8 @@
-"""Chrome through Solomon's extension: the line to it, and the desktop tools on it."""
+"""Chrome and Firefox through Solomon's extension: the lines to it, and the desktop
+tools on it."""
 
+import json
+import re
 import threading
 
 import pytest
@@ -9,12 +12,17 @@ from fastapi.testclient import TestClient
 from solomon.server import browser_link, browser_page, desktop_control
 
 MINE = {"origin": browser_link.EXTENSION_ORIGIN, "host": "127.0.0.1:8000"}
+FIREFOX = {
+    "origin": "moz-extension://0f3c1a52-7d0e-4b8e-9a61-2f4f0c6f1b11",
+    "host": "127.0.0.1:8000",
+}
 
 
 @pytest.fixture
 def client(monkeypatch):
     monkeypatch.setattr(browser_link, "HELD_S", 0.2)
-    monkeypatch.setitem(browser_link._seen, "at", 0.0)
+    for line in browser_link.LINES.values():
+        monkeypatch.setattr(line, "seen", 0.0)
     app = FastAPI()
     app.include_router(browser_link.router)
     return TestClient(app)
@@ -24,6 +32,8 @@ def test_only_solomons_own_extension_on_this_mac_may_ask(client):
     for headers in (
         {"host": "127.0.0.1:8000"},  # a page, or a script: no extension's Origin
         {"origin": "chrome-extension://someoneelse", "host": "127.0.0.1:8000"},
+        {"origin": "moz-extension://someoneelse", "host": "127.0.0.1:8000"},
+        {"origin": FIREFOX["origin"], "host": "evil.example"},
         {"origin": browser_link.EXTENSION_ORIGIN, "host": "evil.example"},
     ):
         assert (
@@ -54,7 +64,7 @@ def test_a_command_goes_to_the_extension_and_its_answer_comes_back(client):
 
     chrome = threading.Thread(target=extension)
     chrome.start()
-    assert browser_link.call("click", number=3) == {"title": "Home"}
+    assert browser_link.call("chrome", "click", number=3) == {"title": "Home"}
     chrome.join()
     assert got["command"] == "click" and got["input"] == {"number": 3}
 
@@ -71,12 +81,12 @@ def test_what_the_extension_could_not_do_is_said(client, monkeypatch):
     chrome = threading.Thread(target=extension)
     chrome.start()
     with pytest.raises(browser_link.BrowserError, match="covered"):
-        browser_link.call("click", number=3)
+        browser_link.call("chrome", "click", number=3)
     chrome.join()
     monkeypatch.setattr(browser_link, "ANSWER_S", 0.1)
-    monkeypatch.setitem(browser_link._seen, "at", 9e12)
+    monkeypatch.setattr(browser_link.LINES["chrome"], "seen", 9e12)
     with pytest.raises(browser_link.BrowserError, match="did not answer"):
-        browser_link.call("elements")
+        browser_link.call("chrome", "elements")
     assert not browser_link.connected()  # the Mac's own way takes over
 
 
@@ -99,7 +109,8 @@ def chrome(monkeypatch):
     """The extension, answering from a script; every command it got is kept."""
     asked = []
 
-    def call(command, **given):
+    def call(browser, command, **given):
+        assert browser == "chrome"
         asked.append((command, given))
         if command == "elements":
             return PAGE
@@ -109,7 +120,7 @@ def chrome(monkeypatch):
             return {"title": "Home / X", "field": "Post text", "holds": given["text"]}
         return {"title": "Home / X", "changed": ["focus is now on Edit “Post text”"]}
 
-    monkeypatch.setattr(browser_link, "connected", lambda: True)
+    monkeypatch.setattr(browser_link, "connected", lambda b="chrome": b == "chrome")
     monkeypatch.setattr(browser_link, "call", call)
     monkeypatch.setattr(
         desktop_control._os, "permission_problem", lambda: "NO PERMISSION"
@@ -229,11 +240,11 @@ def test_a_website_opens_in_the_tab_that_has_it(monkeypatch):
 
     asked, opened = [], []
 
-    def chrome(command, **given):
+    def chrome(_browser, command, **given):
         asked.append((command, given["url"]))
         return {"title": "Profile / X", "was": "moved"}
 
-    monkeypatch.setattr(browser_link, "connected", lambda: True)
+    monkeypatch.setattr(browser_link, "connected", lambda b="chrome": b == "chrome")
     monkeypatch.setattr(browser_link, "call", chrome)
     monkeypatch.setattr(pc_control.webbrowser, "open", opened.append)
     monkeypatch.setattr(pc_control, "_OPENED", {})
@@ -243,7 +254,7 @@ def test_a_website_opens_in_the_tab_that_has_it(monkeypatch):
     # an address that carries data to a site nobody named still waits
     held = pc_control.run("open_website", {"url_or_search": "a-b.com/?q=1"}, "")
     assert "confirm" in held and len(asked) == 1
-    monkeypatch.setattr(browser_link, "connected", lambda: False)
+    monkeypatch.setattr(browser_link, "connected", lambda _b="": False)
     pc_control.run("open_website", {"url_or_search": "x.com/someone"}, "")
     assert opened == ["https://x.com/someone"]
 
@@ -251,4 +262,94 @@ def test_a_website_opens_in_the_tab_that_has_it(monkeypatch):
 def test_the_page_says_its_address_without_the_data_in_it(monkeypatch):
     page = {"title": "A", "address": "https://x.com/a/1?token=s#t", "items": []}
     monkeypatch.setattr(browser_link, "call", lambda *_a, **_k: page)
-    assert browser_page._elements()["page"]["address"] == "https://x.com/a/1"
+    assert browser_page._elements("chrome")["page"]["address"] == "https://x.com/a/1"
+
+
+@pytest.fixture
+def both(monkeypatch):
+    """The extension in both browsers; `there` says which are open."""
+    asked, there = [], {"chrome", "firefox"}
+
+    def call(browser, command, **given):
+        asked.append((browser, command, given))
+        if command == "elements":
+            return PAGE | {"title": f"In {browser}"}
+        return {"title": f"In {browser}", "changed": ["it opened"]}
+
+    monkeypatch.setattr(
+        browser_link, "connected", lambda b="": b in there if b else bool(there)
+    )
+    monkeypatch.setattr(browser_link, "call", call)
+    monkeypatch.setattr(browser_page, "_last", {"browser": ""})
+    monkeypatch.setattr(
+        browser_page, "_PAGES", {b: browser_page._Page() for b in ("chrome", "firefox")}
+    )
+    return asked, there
+
+
+def test_each_browser_has_its_own_line(client):
+    """Firefox is not handed what Chrome was asked, and is there on its own."""
+    assert client.post("/v1/solomon/browser/next", headers=FIREFOX).json() == {}
+    assert browser_link.connected("firefox") and browser_link.connected()
+    assert not browser_link.connected("chrome")
+    # its package can't be renewed by a reload: another version still works
+    old = client.post(
+        "/v1/solomon/browser/next", headers=FIREFOX, json={"version": "0.1"}
+    )
+    assert old.json() == {} and browser_link.connected("firefox")
+    browser_link.LINES["chrome"].commands.put({"id": 1, "command": "click"})
+    try:
+        assert client.post("/v1/solomon/browser/next", headers=FIREFOX).json() == {}
+    finally:
+        browser_link.LINES["chrome"].commands.get_nowait()
+
+
+def test_a_browser_is_worked_by_its_name(both):
+    asked, there = both
+    page = desktop_control.run("desktop_elements", {"app": "Firefox"}, "")["page"]
+    assert page["window"] == "In firefox - Mozilla Firefox"
+    # "browser" is the one last looked at, and its numbers are its own
+    desktop_control.run("desktop_click", {"app": "browser", "id": 1}, "")
+    assert asked[-1][:2] == ("firefox", "click")
+    said = desktop_control.run("desktop_click", {"app": "chrome", "id": 1}, "")
+    assert said.startswith("There is no item #1")
+    # a click that waited for a yes is done where it was asked
+    held = desktop_control.run("desktop_click", {"app": "firefox", "name": "Post"}, "")
+    desktop_control.run("desktop_elements", {"app": "chrome"}, "")
+    desktop_control.execute("click", held["args"])
+    assert asked[-1][:2] == ("firefox", "click")
+    there.discard("chrome")
+    assert browser_page.as_app("browser") == "Firefox"
+    assert browser_page.as_app("firefox window") == "Firefox"
+    assert browser_page.as_app("Finder") == "Finder"
+
+
+def test_firefox_gets_a_files_bytes_and_chrome_its_path(both, tmp_path, monkeypatch):
+    asked, _ = both
+    file = tmp_path / "note.txt"
+    file.write_bytes(b"hi")
+    browser_page.attach([str(file)])
+    assert asked[-1] == ("chrome", "attach", {"paths": [str(file)]})
+    desktop_control.run("desktop_elements", {"app": "firefox"}, "")
+    browser_page.attach([str(file)])
+    sent = {"name": "note.txt", "kind": "text/plain", "base64": "aGk="}
+    assert asked[-1] == ("firefox", "attach", {"files": [sent]})
+    monkeypatch.setattr(browser_link, "MOST_FILE_BYTES", 1)
+    assert "at most" in browser_page.attach([str(file)])
+
+
+def test_the_firefox_package_holds_all_it_imports(tmp_path):
+    from scripts.build_firefox_extension import build
+
+    build(tmp_path)
+    folder = tmp_path / "firefox"
+    manifest = json.loads((folder / "manifest.json").read_text("utf-8"))
+    assert manifest["version"] == browser_link._version()
+    todo, seen = [folder / "firefox/background.js"], set()
+    while todo:
+        file = todo.pop()
+        seen.add(file)
+        for name in re.findall(r"from '(\.[^']+)'", file.read_text("utf-8")):
+            if (other := (file.parent / name).resolve()) not in seen:
+                todo.append(other)
+    assert {f.resolve() for f in folder.rglob("*.js")} == {f.resolve() for f in seen}

@@ -125,16 +125,18 @@ Optional settings in the same file: `SOLOMON_LOCAL_MODEL` (default `qwen3.5:2b`)
 `SOLOMON_VOICE` (the default voice), `SOLOMON_STT_LANGUAGE` and
 `SOLOMON_REPLY_LANGUAGE`.
 
-## Chrome: Solomon's extension
+## Chrome and Firefox: Solomon's extension
 
-With its extension in Chrome, Solomon works in a page as the page itself is built:
+With its extension in the browser, Solomon works in a page as the page itself is built:
 it lists the page's real controls, a click lands on the control it names, typing
 goes into the field it names, and a file reaches a post with no file window. It
 needs neither Accessibility nor Screen Recording for that. The extension has no AI
 of its own: it only does what the Solomon app on this Mac asks, in the tab you have
-in front. Everything outside Chrome's pages (other apps, Chrome's own tabs and
-menus) still goes through the Mac, as before, and so does Chrome without the
+in front. Everything outside the browser's pages (other apps, the browser's own tabs
+and menus) still goes through the Mac, as before, and so does a browser without the
 extension.
+
+### In Chrome
 
 Install it once:
 
@@ -147,6 +149,24 @@ While Solomon works in a tab, Chrome shows "Solomon started debugging this
 browser" above the page. That is how its clicks and keys reach the page as real
 ones; it goes away two minutes after the last step. Closing that bar stops the step
 under way.
+
+### In Firefox
+
+1. Run `make firefox`. It puts the extension together in `build/firefox`.
+2. Open `about:debugging#/runtime/this-firefox` and press **Load Temporary Add-on**.
+3. Choose `build/firefox/manifest.json`.
+
+Firefox keeps an extension loaded this way until it quits. To keep it for good, have
+Mozilla sign `build/solomon-firefox.xpi` (free, "On your own" at
+[addons.mozilla.org/developers](https://addons.mozilla.org/developers/)) and open the
+signed file in Firefox.
+
+Firefox gives an extension no debugger, so clicks and keys are made in the page
+itself. Nearly every page takes them; a few differences remain:
+
+- A page that opens a new window from its own script may have it blocked.
+- A site that only accepts real mouse and keyboard input ignores them: use Chrome.
+- A file goes to the page as its bytes, up to 100 MB at once.
 
 ## The company's jobs
 
@@ -188,7 +208,9 @@ that started the server (Solomon, or the terminal app you ran `serve` in).
 .venv/bin/solomon click "the star" --at 310,95   # no number: its spot in the picture
 .venv/bin/solomon type "Hello" --field 7
 .venv/bin/solomon keys cmd+s
-.venv/bin/solomon look browser            # the page in Chrome, through the extension
+.venv/bin/solomon look chrome             # the page in Chrome, through the extension
+.venv/bin/solomon look firefox            # the page in Firefox
+.venv/bin/solomon look browser            # the one last looked at
 .venv/bin/solomon save-image 12 --folder Documents
 .venv/bin/solomon attach ~/Desktop/picture.png   # a file for the page, no file window
 ```

@@ -662,7 +662,7 @@ def window_picture(app: str) -> str | None:
     show or it must not be shown: no permission to see the screen, or a password
     field on it."""
     if browser_page.handles(app):
-        return browser_page.picture()
+        return browser_page.picture(app)
     win = _window(app)
     shown = _SHOWN.get(win.NativeWindowHandle) if win is not None else None
     if not shown or _os.screen_permission_problem():
@@ -1066,11 +1066,10 @@ def _ask_keys(app: str, keys: str) -> Any:
 
 
 def run(name: str, args: dict[str, Any], said: str) -> Any:
-    # Chrome, with Solomon's extension in it: done in the page itself.
+    # A browser with Solomon's extension in it: done in the page itself.
     if (done := browser_page.desktop_tool(name, args)) is not None:
         return done
-    if norm(str(args.get("app", ""))) == browser_page.CHROME_ITSELF:
-        args = {**args, "app": "Google Chrome"}  # Chrome as an app, not its page
+    args = {**args, "app": browser_page.as_app(str(args.get("app", "") or ""))}
     if why := _os.permission_problem():
         return why
     with _os.ui_thread():

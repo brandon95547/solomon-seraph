@@ -74,12 +74,15 @@ def act(step: Step, request: Request) -> dict[str, Any]:
 
 
 def _attach(path: Path) -> dict[str, Any]:
-    """Give the page in Chrome the file at *path*. Only here: the voice model picks
+    """Give the page in the browser the file at *path*. Only here: the voice model picks
     company files by number and never names a path."""
     if not path.is_file():
         return {"done": False, "text": f"There is no file at {path}."}
     if not browser_link.connected():
-        return {"done": False, "text": "Solomon's extension isn't answering in Chrome."}
+        return {
+            "done": False,
+            "text": "Solomon's extension isn't answering in the browser.",
+        }
     text = browser_page.attach([str(path.resolve())])
     log_action(CHANNEL, "attach", {"file": path.name}, text)
     return {"done": True, "text": text}

@@ -1,0 +1,14 @@
+{
+  "manifest_version": 2,
+  "name": "Solomon",
+  "description": "Solomon's hands in Firefox: it reads the page and clicks, types and attaches files for the Solomon app on this Mac.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "solomon@solomon-seraph",
+      "strict_min_version": "128.0",
+      "data_collection_permissions": { "required": ["none"] }
+    }
+  },
+  "permissions": ["<all_urls>", "tabs", "scripting", "alarms", "clipboardRead", "clipboardWrite"],
+  "background": { "page": "firefox/background.html", "persistent": true }
+}

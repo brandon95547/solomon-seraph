@@ -70,7 +70,8 @@ _app = click.option("--app", default="", help="The app; else the one last looked
 def look(app: str, port: int) -> None:
     """List APP's window, numbered, and save its picture with the same numbers.
 
-    'browser' is the page in Chrome; 'chrome window' is Chrome's own menus.
+    'chrome' and 'firefox' are the page in that browser, and 'browser' the one last
+    looked at; 'chrome window' and 'firefox window' are the browser's own menus.
     """
     answer = _send("desktop_elements", app=app)
     click.echo(_readable(answer["text"]))
@@ -148,7 +149,7 @@ def open_it(what: str, port: int) -> None:
 @click.option("--name", default="", help="A name for the file.")
 @_port
 def save_image(number: int, folder: str, name: str, port: int) -> None:
-    """Save picture NUMBER from the page in Chrome."""
+    """Save picture NUMBER from the page last looked at."""
     answer = _send("save_image", id=number, folder=folder, name=name)
     click.echo(answer["text"])
 
@@ -157,7 +158,7 @@ def save_image(number: int, folder: str, name: str, port: int) -> None:
 @click.argument("path", type=click.Path(exists=True, dir_okay=False, resolve_path=True))
 @_port
 def attach(path: str, port: int) -> None:
-    """Give the page in Chrome the file at PATH, with no file window."""
+    """Give the page last looked at the file at PATH, with no file window."""
     click.echo(_send("attach", path=path)["text"])
 
 

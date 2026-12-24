@@ -225,7 +225,7 @@ export function observeInPage() {
     el.checkVisibility(),
   ).length;
   const aimed = globalThis.solomonAimed;
-  const held = (el) => (el?.matches?.('input,textarea') ? el.value : el?.isContentEditable ? el.innerText : null);
+  const held = (el) => (el?.matches?.('input,textarea,select') ? el.value : el?.isContentEditable ? el.innerText : null);
   return {
     address: location.href,
     title: document.title,

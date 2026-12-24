@@ -1,4 +1,4 @@
-.PHONY: setup test lint format app
+.PHONY: setup test lint format app firefox
 
 # Mirrors .github/workflows/ci.yml so `make test` matches CI locally.
 
@@ -18,3 +18,7 @@ format:
 # Solomon.app in Applications. Not rebuilt when nothing changed (see macapp/build.py).
 app:
 	.venv/bin/python macapp/build.py
+
+# Solomon's Firefox extension: build/firefox to load as it is, build/solomon-firefox.xpi.
+firefox:
+	.venv/bin/python scripts/build_firefox_extension.py
