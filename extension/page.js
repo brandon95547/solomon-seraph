@@ -250,8 +250,11 @@ export function cursorInPage(selectAll) {
   while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement;
   const typed = el && (el.matches('input:not([type=checkbox]):not([type=radio]),textarea') || el.isContentEditable);
   if (!typed) return { typed: false };
-  const secret =
-    el.type === 'password' || /\b(cc-|current-password|new-password|one-time-code)/.test(el.autocomplete ?? '');
+  const fill = el.autocomplete ?? '';
+  const password = el.type === 'password' || /\b(current|new)-password/.test(fill);
+  // A password may be typed into a page this Mac serves (a test login), never a website's.
+  const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+  const secret = /\b(cc-|one-time-code)/.test(fill) || (password && !local);
   if (selectAll && !secret) {
     if (el.select) el.select();
     else getSelection().selectAllChildren(el);
@@ -265,7 +268,7 @@ export function cursorInPage(selectAll) {
   )
     .replace(/\s+/g, ' ')
     .trim();
-  return { typed: true, secret, name: name.slice(0, 60), holds: secret ? '' : (el.value ?? el.innerText ?? '') };
+  return { typed: true, secret, name: name.slice(0, 60), holds: secret || password ? '' : (el.value ?? el.innerText ?? '') };
 }
 
 /** Where each listed item is now, for the numbers drawn on a picture of the page. */
