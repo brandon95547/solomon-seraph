@@ -8,6 +8,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+A click that opens a page's confirm box no longer hangs: it says what the box asks, and
+`solomon answer ok` or `cancel` presses it (Chrome). `solomon attach` chooses the file in
+a Mac file window the browser already has open. `solomon look "chrome window"` makes its
+picture again, so a spot can be clicked with `--at`.
+
 ### Added
 
 `solomon look tab:<address>` works one Chrome tab by its address while the user has

@@ -68,10 +68,20 @@ async function tabAt(address) {
   return open[0];
 }
 
+const boxWords = ({ type, message }) => `a ${type} box says “${String(message).slice(0, 200)}”`;
+
+/** Stops a command that a box open on the page would leave waiting. */
+function free(tab) {
+  const open = hands.box(tab.id);
+  if (open) throw new Error(`Not done: ${boxWords(open)}. Answer it first: solomon answer ok, or cancel.`);
+  return tab;
+}
+
 /** The page and the tab a command is for, as one thing to compare. A page that is loading has nothing to say yet. */
 async function observe(input) {
   const tab = await tabOf(input).catch(() => null);
-  const page = tab && (await inPage(tab.id, observeInPage).catch(() => null));
+  // A box that opens meanwhile leaves the page unable to answer.
+  const page = tab && (await Promise.race([inPage(tab.id, observeInPage).catch(() => null), hands.opened(tab.id)]));
   return { tab: tab?.id, title: tab?.title ?? '', ...page };
 }
 
@@ -106,6 +116,8 @@ function differences(before, after) {
 async function whatChanged(before, input) {
   const end = Date.now() + WATCH_MS;
   for (;;) {
+    const open = before.tab && hands.box(before.tab);
+    if (open) return [boxWords(open)];
     let found = differences(before, await observe(input));
     if (found.length) {
       await sleep(SETTLE_MS);
@@ -160,17 +172,28 @@ const commands = {
 
   /** The numbered list of what can be used on the page in front, or on the one `at` an address, and its text. */
   async elements({ at }) {
-    const tab = await (at ? tabAt(at) : frontTab());
+    const tab = free(await (at ? tabAt(at) : frontTab()));
     return { tab: tab.id, title: tab.title, address: tab.url, ...(await inPage(tab.id, listInPage, [MOST_ITEMS])) };
+  },
+
+  /** Presses OK or Cancel on the box the page has open. */
+  async answer(input) {
+    const tab = await tabOf(input);
+    const open = hands.box(tab.id);
+    if (!open) throw new Error('The page has no box open that Solomon saw. Use the window itself.');
+    await hands.answerBox(tab, Boolean(input.ok));
+    return { title: tab.title, box: open.message };
   },
 
   async click(input) {
     const { number, right, double } = input;
-    const tab = await tabOf(input);
+    const tab = free(await tabOf(input));
     // Aimed first: what is compared before and after is the item itself, too.
     const aim = await aimAt(tab, number);
     const before = await observe(input);
     const { askedForFile, opened } = await hands.press(tab, aim, { right, double });
+    const open = hands.box(tab.id);
+    if (open) return { title: tab.title, changed: [boxWords(open)], box: open.message };
     const changed = await whatChanged(before, input);
     if (opened && !changed.length) changed.push('a new tab opened');
     // In a field, the click's whole effect is the cursor: that is not "nothing".
@@ -181,7 +204,7 @@ const commands = {
   /** Types into item `number`, or where the cursor is. `clear` replaces what the field holds. */
   async type(input) {
     const { number, text, clear } = input;
-    const tab = await tabOf(input);
+    const tab = free(await tabOf(input));
     if (number) await hands.press(tab, await aimAt(tab, number));
     const field = await inPage(tab.id, cursorInPage, [Boolean(clear)]);
     if (!field.typed) throw new Error('Nothing that takes typing has the cursor. Give the number of the field.');
@@ -194,7 +217,7 @@ const commands = {
 
   async keys(input) {
     const { keys } = input;
-    const tab = await tabOf(input);
+    const tab = free(await tabOf(input));
     const before = await observe(input);
     await hands.keys(tab, keys);
     // A scrolling key that moved nothing (the cursor sat where keys don't scroll) scrolls all the same.
@@ -215,7 +238,7 @@ const commands = {
   /** Gives the page files: to its request for one, or to its own file input. */
   async attach(input) {
     const { paths, files } = input;
-    const tab = await tabOf(input);
+    const tab = free(await tabOf(input));
     const before = await observe(input);
     await hands.attach(tab, { paths, files });
     return { title: tab.title, changed: await whatChanged(before, input) };
@@ -223,14 +246,14 @@ const commands = {
 
   /** A picture of the page as it is now, and where each listed item is on it. */
   async picture(input) {
-    const tab = await tabOf(input);
+    const tab = free(await tabOf(input));
     return { jpeg: await hands.picture(tab), ...(await inPage(tab.id, boxesInPage)) };
   },
 
   /** The file of the picture that item `number` is or holds, as the site serves it to the user. */
   async image(input) {
     const { number } = input;
-    const tab = await tabOf(input);
+    const tab = free(await tabOf(input));
     const found = await inPage(tab.id, pictureInPage, [number]);
     if (found.error) throw new Error(found.error);
     // One the page made itself can only be read there; any other is fetched as the user's browser would.

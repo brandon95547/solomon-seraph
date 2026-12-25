@@ -164,6 +164,32 @@ def test_a_risky_click_in_the_page_still_waits_for_a_yes(chrome):
     assert said.startswith("Clicked “Post” in Home / X") and chrome[-1][0] == "click"
 
 
+def test_a_click_that_opens_a_box_says_so_and_the_box_is_answered(chrome, monkeypatch):
+    """A confirm box left the click waiting until it gave up."""
+    desktop_control.run("desktop_elements", {"app": "browser"}, "")
+    scripted = browser_link.call
+
+    def call(browser, command, **given):
+        if command == "click":
+            words = "a confirm box says “Delete this service?”"
+            return {
+                "title": "Home / X",
+                "changed": [words],
+                "box": "Delete this service?",
+            }
+        if command == "answer":
+            assert given == {"ok": True}
+            return {"title": "Home / X", "box": "Delete this service?"}
+        return scripted(browser, command, **given)
+
+    monkeypatch.setattr(browser_link, "call", call)
+    said = desktop_control.run("desktop_click", {"app": "browser", "id": 1}, "")
+    assert "Delete this service?" in said and "solomon answer ok" in said
+    assert browser_page.answer(True, "browser") == (
+        "Pressed OK on the box in Home / X - Google Chrome."
+    )
+
+
 def test_chromes_own_keys_and_other_apps_go_the_macs_way(chrome):
     assert (
         browser_page.desktop_tool("desktop_keys", {"app": "browser", "keys": "cmd+t"})

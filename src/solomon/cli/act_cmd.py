@@ -157,11 +157,23 @@ def save_image(number: int, folder: str, name: str, port: int) -> None:
 
 
 @click.command()
+@click.argument("choice", type=click.Choice(["ok", "cancel"]))
+@_app
+@_port
+def answer(choice: str, app: str, port: int) -> None:
+    """Press OK or Cancel on the box the page has open (an alert or a confirm)."""
+    click.echo(_send("answer_box", ok=choice == "ok", app=app)["text"])
+
+
+@click.command()
 @click.argument("path", type=click.Path(exists=True, dir_okay=False, resolve_path=True))
 @_port
 def attach(path: str, port: int) -> None:
-    """Give the page last looked at the file at PATH, with no file window."""
+    """Give the page last looked at the file at PATH.
+
+    With the Mac's file window already open in the browser, chooses it there.
+    """
     click.echo(_send("attach", path=path)["text"])
 
 
-COMMANDS = (look, click_item, type_text, keys, open_it, save_image, attach)
+COMMANDS = (look, click_item, type_text, keys, open_it, save_image, answer, attach)

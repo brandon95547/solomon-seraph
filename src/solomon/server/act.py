@@ -15,7 +15,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field
 
-from solomon.server import browser_link, browser_page
+from solomon.server import browser_link, browser_page, desktop_control
 from solomon.server import solomon_brain as brain
 from solomon.server.solomon_safety import log_action
 
@@ -36,6 +36,7 @@ class Step(BaseModel):
         "open_website",
         "save_image",
         "attach",
+        "answer_box",
     ]
     args: dict[str, Any] = Field(default_factory=dict)
 
@@ -48,6 +49,11 @@ def act(step: Step, request: Request) -> dict[str, Any]:
     args = dict(step.args)
     if step.tool == "attach":
         return _attach(Path(str(args.get("path") or "")).expanduser())
+    if step.tool == "answer_box":
+        ok = bool(args.get("ok"))
+        text = browser_page.answer(ok, str(args.get("app") or "") or _last["app"])
+        log_action(CHANNEL, "answer_box", {"ok": ok}, text)
+        return {"done": True, "text": text}
     if step.tool == "desktop_point" and not args.get("at"):
         # By words alone it may ask a paid model where the target is.
         return {"done": False, "text": "Say where in the picture: --at X,Y."}
@@ -80,6 +86,13 @@ def _attach(path: Path) -> dict[str, Any]:
     company files by number and never names a path."""
     if not path.is_file():
         return {"done": False, "text": f"There is no file at {path}."}
+    app = browser_page.as_app(_last["app"] or "chrome window")
+    if not app.startswith("tab:"):  # a file window the page's button already opened
+        if app in ("chrome", "firefox", "browser"):
+            app = browser_page.as_app(f"{app} window")
+        if done := desktop_control.fill_file_window(app, str(path.resolve())):
+            log_action(CHANNEL, "attach", {"file": path.name}, done)
+            return {"done": True, "text": done}
     if not browser_link.connected():
         return {
             "done": False,

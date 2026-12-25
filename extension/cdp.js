@@ -5,6 +5,9 @@ export class Cdp {
   #attached = false;
   // The page's own request for a file, made while Solomon pressed something.
   fileRequest = null;
+  // The box the page has open (alert, confirm, prompt): nothing in the page answers until it closes.
+  box = null;
+  #waiting = [];
 
   constructor(tabId) {
     this.target = { tabId };
@@ -23,6 +26,18 @@ export class Cdp {
   lost() {
     this.#attached = false;
     this.fileRequest = null;
+    this.box = null;
+  }
+
+  /** Called when the page opens a box. */
+  boxOpened({ type, message }) {
+    this.box = { type, message };
+    this.#waiting.splice(0).forEach((tell) => tell());
+  }
+
+  /** Resolves once the page has a box open; never, if it opens none. */
+  opened() {
+    return new Promise((tell) => (this.box ? tell() : this.#waiting.push(tell)));
   }
 
   async detach() {

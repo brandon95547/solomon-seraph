@@ -27,6 +27,13 @@ export async function press(tab, _aim, { right = false, double = false } = {}) {
   return { askedForFile, opened: Boolean(address) };
 }
 
+// Firefox gives an extension no way to see or answer a page's box.
+export const box = () => null;
+export const opened = () => new Promise(() => {});
+export async function answerBox() {
+  throw new Error("Solomon can't answer a box in Firefox. Use app 'firefox window' to click its button.");
+}
+
 /** Types `text` where the cursor is. */
 export async function insert(tab, text) {
   await inPage(tab.id, insertInPage, [text]);

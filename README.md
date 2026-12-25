@@ -215,7 +215,8 @@ that started the server (Solomon, or the terminal app you ran `serve` in).
 .venv/bin/solomon look tab:x.com/home     # one Chrome tab by its address, while you use another
 .venv/bin/solomon look browser            # the one last looked at
 .venv/bin/solomon save-image 12 --folder Documents
-.venv/bin/solomon attach ~/Desktop/picture.png   # a file for the page, no file window
+.venv/bin/solomon attach ~/Desktop/picture.png   # a file for the page, or its open file window
+.venv/bin/solomon answer cancel                  # or ok: the box the page has open
 ```
 
 A command without `--app` works in the window last looked at. Look again after a step

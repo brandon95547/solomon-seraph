@@ -22,6 +22,7 @@ from __future__ import annotations
 import math
 import re
 import time
+from pathlib import Path
 from typing import Any
 
 from solomon.server import browser_page
@@ -663,13 +664,43 @@ def window_picture(app: str) -> str | None:
     field on it."""
     if browser_page.handles(app):
         return browser_page.picture(app)
-    win = _window(app)
+    win = _window(browser_page.as_app(app))  # "chrome window" is Google Chrome
     shown = _SHOWN.get(win.NativeWindowHandle) if win is not None else None
     if not shown or _os.screen_permission_problem():
         return None
     if any(e.password for e in shown):
         return None
     return _picture(win, shown)
+
+
+def fill_file_window(app: str, path: str) -> str | None:
+    """Choose *path* in the Mac's file window that *app* has open. None when it has
+    none: then the file goes to the page itself."""
+
+    def open_button(els: list[_El]) -> bool:
+        kinds = {(e.type, e.name) for e in els}
+        return ("ComboBox", "Where:") in kinds and ("Button", "Open") in kinds
+
+    with _os.ui_thread():
+        if _os.permission_problem():
+            return None
+        win = _window(app)
+        if win is None or not open_button(_snapshot(win, fresh=True)):
+            return None
+        if not focus(win.NativeWindowHandle):
+            return f"{_os.OS_NAME} wouldn't let me focus {win.Name}."
+        press("cmd+shift+g")  # "Go to the folder", which takes a whole path
+        time.sleep(1.0)
+        type_text(path, newline=None)
+        time.sleep(1.0)
+        press("enter")  # go there, with the file selected
+        time.sleep(1.5)
+        press("enter")  # Open
+        time.sleep(1.5)
+        _forget_last()
+        if open_button(_snapshot(win, fresh=True)):
+            return "The file window is still open: the file was not chosen. Look at it."
+    return f"Chose {Path(path).name} in the file window of {app}."
 
 
 def _locate(win: Any, target: str) -> tuple[tuple[int, int], str] | None:

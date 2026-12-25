@@ -485,3 +485,28 @@ def test_the_browser_is_the_open_one_nearest_the_front_else_the_default(d, monke
     d.mac.add_app(700, "TextEdit", _win("Untitled"))
     d.mac.add_app(501, "Firefox", _win("A page"))
     assert d._os.users_browser() == "firefox"
+
+
+@pytest.mark.parametrize("window_open", [True, False])
+def test_the_open_file_window_is_given_the_path(d, monkeypatch, window_open):
+    ctrl = d._El
+    panel = [
+        ctrl("Where:", "ComboBox", 1, 1, False),
+        ctrl("Open", "Button", 2, 2, False),
+    ]
+    screens = [panel, []] if window_open else [[]]
+    done = []
+    win = type("Win", (), {"NativeWindowHandle": 1, "Name": "Google Chrome"})()
+    monkeypatch.setattr(d, "_window", lambda app: win)
+    monkeypatch.setattr(d, "_snapshot", lambda _w, fresh=False: screens.pop(0))
+    monkeypatch.setattr(d, "focus", lambda _h: True)
+    monkeypatch.setattr(d, "press", done.append)
+    monkeypatch.setattr(d, "type_text", lambda text, newline=None: done.append(text))
+    monkeypatch.setattr(d.time, "sleep", lambda _s: None)
+    monkeypatch.setattr(d._os, "permission_problem", lambda: "")
+    said = d.fill_file_window("Google Chrome", "/tmp/care.jpg")
+    if window_open:
+        assert said == "Chose care.jpg in the file window of Google Chrome."
+        assert done == ["cmd+shift+g", "/tmp/care.jpg", "enter", "enter"]
+    else:
+        assert said is None and not done

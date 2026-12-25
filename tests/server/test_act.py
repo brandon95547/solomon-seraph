@@ -140,6 +140,7 @@ def test_a_spot_in_a_shrunk_picture_is_the_right_place_on_the_screen(monkeypatch
 def test_attach_gives_the_page_a_file_that_is_there(shell, monkeypatch, tmp_path):
     solomon, _ = shell
     given = []
+    monkeypatch.setattr(act.desktop_control, "fill_file_window", lambda _a, _p: None)
     picture = tmp_path / "a picture.png"
     picture.write_bytes(b"png")
     monkeypatch.setattr(act.browser_link, "connected", lambda: False)
@@ -154,3 +155,49 @@ def test_attach_gives_the_page_a_file_that_is_there(shell, monkeypatch, tmp_path
     assert solomon("attach", str(picture)).output == "Attached.\n"
     assert given == [str(picture.resolve())]
     assert solomon("attach", str(tmp_path / "gone.png")).exit_code == 2
+
+
+def test_attach_chooses_the_file_in_a_file_window_that_is_open(
+    shell, monkeypatch, tmp_path
+):
+    """The page's button had opened the Mac's file window: there was nothing to
+    attach to in the page, and the file could not be given."""
+    solomon, _ = shell
+    picture = tmp_path / "care.jpg"
+    picture.write_bytes(b"jpg")
+    chosen = []
+    monkeypatch.setattr(act, "log_action", lambda *_a: None)
+    monkeypatch.setattr(act.browser_link, "connected", lambda: False)
+    monkeypatch.setattr(
+        act.desktop_control,
+        "fill_file_window",
+        lambda app, path: chosen.append((app, path)) or "Chose care.jpg.",
+    )
+    assert solomon("attach", str(picture)).output == "Chose care.jpg.\n"
+    assert chosen == [("Google Chrome", str(picture.resolve()))]
+
+
+def test_answer_presses_the_pages_box(shell, monkeypatch):
+    solomon, _ = shell
+    pressed = []
+    monkeypatch.setattr(act, "log_action", lambda *_a: None)
+    monkeypatch.setattr(
+        act.browser_page,
+        "answer",
+        lambda ok, app: pressed.append((ok, app)) or "Pressed.",
+    )
+    assert solomon("answer", "cancel").output == "Pressed.\n"
+    assert solomon("answer", "ok").output == "Pressed.\n"
+    assert [ok for ok, _ in pressed] == [False, True]
+    assert solomon("answer", "maybe").exit_code == 2
+
+
+def test_the_browsers_own_window_gets_a_picture(monkeypatch):
+    """ "chrome window" was looked up as an app of that name: no window, no picture,
+    and so no spot to click in it."""
+    asked = []
+    monkeypatch.setattr(
+        desktop_control, "_window", lambda app: asked.append(app) or None
+    )
+    assert desktop_control.window_picture("chrome window") is None
+    assert asked == ["Google Chrome"]

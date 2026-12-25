@@ -17,6 +17,8 @@ let letGo = null;
 
 chrome.debugger.onDetach.addListener(({ tabId }) => tabs.get(tabId)?.lost());
 chrome.debugger.onEvent.addListener(({ tabId }, method, params) => {
+  if (method === 'Page.javascriptDialogOpening') tabs.get(tabId)?.boxOpened(params);
+  if (method === 'Page.javascriptDialogClosed' && tabs.has(tabId)) tabs.get(tabId).box = null;
   if (method === 'Page.fileChooserOpened' && tabs.has(tabId)) {
     tabs.get(tabId).fileRequest = { backendNodeId: params.backendNodeId, several: params.mode === 'selectMultiple' };
   }
@@ -57,18 +59,42 @@ async function fileInput(cdp) {
   return { backendNodeId: node.backendNodeId, several: value.several };
 }
 
+/** The page's requests for a file open a file window again. */
+const letFileWindows = (cdp) => cdp.send('Page.setInterceptFileChooserDialog', { enabled: false }).catch(() => {});
+
 /** Presses there, with the page's own request for a file caught instead of a file window. */
 export async function press(tab, aim, how) {
   const cdp = await driver(tab.id);
   cdp.fileRequest = null;
   await cdp.send('Page.setInterceptFileChooserDialog', { enabled: true });
   try {
-    await pressButton(cdp, aim.point, how);
-    await sleep(ASK_MS);
+    // A press that opens a box is not done until the box closes: don't wait for it.
+    const pressed = pressButton(cdp, aim.point, how).then(() => sleep(ASK_MS));
+    pressed.catch(() => {});
+    await Promise.race([pressed, cdp.opened()]);
   } finally {
-    await cdp.send('Page.setInterceptFileChooserDialog', { enabled: false }).catch(() => {});
+    // With a box open this would not be answered until the box closes.
+    if (!cdp.box) await letFileWindows(cdp);
   }
   return { askedForFile: cdp.fileRequest !== null };
+}
+
+/** The box this tab has open, or null. */
+export function box(tabId) {
+  return tabs.get(tabId)?.box ?? null;
+}
+
+/** Resolves once this tab has a box open. */
+export function opened(tabId) {
+  return tabs.get(tabId)?.opened() ?? new Promise(() => {});
+}
+
+/** Presses the box's OK or Cancel. */
+export async function answerBox(tab, ok) {
+  const cdp = await driver(tab.id);
+  await cdp.send('Page.handleJavaScriptDialog', { accept: ok });
+  cdp.box = null;
+  await letFileWindows(cdp);
 }
 
 /** Types `text` where the cursor is. */

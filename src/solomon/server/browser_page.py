@@ -243,10 +243,27 @@ def click(args: dict[str, Any]) -> str:
         if done.get("askedForFile")
         else ""
     )
+    if done.get("box") is not None:
+        file = " Answer it with: solomon answer ok, or cancel."
     name = quote(args["name"])
     menu = _RIGHT_CLICKED.get(browser, "") if args.get("right") else ""
     where = _window(browser, done["title"])
     return f"Clicked {name} in {where}{_changed(done)}.{file}{menu}"
+
+
+def answer(ok: bool, app: str = "") -> str:
+    """Press OK or Cancel on the box the page in front, or the tab *app* names, has
+    open."""
+    tab = _tab(app)
+    browser = tab or _in_use()
+    if not browser:
+        return "Solomon's extension isn't answering in the browser."
+    try:
+        done = _ask(browser, "answer", ok=ok)
+    except browser_link.BrowserError as exc:
+        return str(exc)
+    where = _window(tab or browser, done["title"])
+    return f"Pressed {'OK' if ok else 'Cancel'} on the box in {where}."
 
 
 def _click(browser: str, args: dict[str, Any], key: str = "name") -> Any:

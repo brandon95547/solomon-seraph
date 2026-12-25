@@ -40,7 +40,8 @@ solomon look browser                # the one of them last looked at
 solomon look tab:x.com/home         # one Chrome tab by its address: later steps stay in it
 solomon look "chrome window"        # its own menus and windows; or "firefox window"
 solomon save-image 12 --folder Documents
-solomon attach ~/picture.png        # give the page a file, with no file window
+solomon attach ~/picture.png        # give the page a file; an open Mac file window too
+solomon answer ok                   # or cancel: the page's alert or confirm box
 ```
 
 - Read the picture file after each `look`, before acting on it.
