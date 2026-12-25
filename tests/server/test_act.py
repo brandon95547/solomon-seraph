@@ -201,3 +201,12 @@ def test_the_browsers_own_window_gets_a_picture(monkeypatch):
     )
     assert desktop_control.window_picture("chrome window") is None
     assert asked == ["Google Chrome"]
+
+
+def test_type_replace_asks_for_the_field_to_be_cleared(shell):
+    solomon, ran = shell
+    solomon("look", "Notes")
+    solomon("type", "New title", "--field", "1", "--replace")
+    assert ran[-1][0] == "desktop_type" and ran[-1][1]["clear"] is True
+    solomon("type", "More", "--field", "1")
+    assert "clear" not in ran[-1][1]

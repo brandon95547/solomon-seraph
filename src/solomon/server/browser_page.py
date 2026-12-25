@@ -311,6 +311,11 @@ def _type(browser: str, args: dict[str, Any]) -> str:
         where += " (the field that had the cursor)"
     holds = done.get("holds")
     if holds is not None and " ".join(text.split()) in " ".join(str(holds).split()):
+        if " ".join(str(holds).split()) != " ".join(text.split()):
+            return (
+                f"Typed into {where}: the text is in the field, along with what it "
+                "already held. To replace that, type again with --replace."
+            )
         return f"Typed into {where}: the text is in the field."
     return (
         f"Typed into {where}, but the field does not show the text: it may not have "

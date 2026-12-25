@@ -673,6 +673,16 @@ def window_picture(app: str) -> str | None:
     return _picture(win, shown)
 
 
+def _closes(win: Any, is_open: Any, seconds: float = 3.0) -> bool:
+    """True once the window *is_open* looks for is gone, waiting up to *seconds*."""
+    for _ in range(int(seconds / 0.5)):
+        time.sleep(0.5)
+        _forget_last()
+        if not is_open(_snapshot(win, fresh=True)):
+            return True
+    return False
+
+
 def fill_file_window(app: str, path: str) -> str | None:
     """Choose *path* in the Mac's file window that *app* has open. None when it has
     none: then the file goes to the page itself."""
@@ -696,10 +706,14 @@ def fill_file_window(app: str, path: str) -> str | None:
         press("enter")  # go there, with the file selected
         time.sleep(1.5)
         press("enter")  # Open
-        time.sleep(1.5)
-        _forget_last()
-        if open_button(_snapshot(win, fresh=True)):
-            return "The file window is still open: the file was not chosen. Look at it."
+        # A file in a cloud folder can be slow to be ready, and that Enter is lost:
+        # press it again only while the window is still there.
+        for again in (True, True, False):
+            if _closes(win, open_button):
+                break
+            if not again:
+                return "The file window is still open: the file was not chosen. Look at it."
+            press("enter")
     return f"Chose {Path(path).name} in the file window of {app}."
 
 

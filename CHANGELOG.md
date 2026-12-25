@@ -15,6 +15,10 @@ A click that opens a page's confirm box no longer hangs: it says what the box as
 a Mac file window the browser already has open. `solomon look "chrome window"` makes its
 picture again, so a spot can be clicked with `--at`.
 
+`solomon type --replace` swaps what a field holds, and typing that lands beside old text
+now says so. `solomon attach` presses Open again when a slow cloud file leaves the Mac's
+file window open.
+
 ### Added
 
 `solomon look tab:<address>` works one Chrome tab by its address while the user has

@@ -190,6 +190,24 @@ def test_a_click_that_opens_a_box_says_so_and_the_box_is_answered(chrome, monkey
     )
 
 
+def test_typing_beside_old_text_says_how_to_replace_it(chrome, monkeypatch):
+    """“The text is in the field” hid that the old title was still there too."""
+    desktop_control.run("desktop_elements", {"app": "browser"}, "")
+    monkeypatch.setattr(
+        browser_link,
+        "call",
+        lambda _b, _c, **given: {
+            "title": "Home / X",
+            "field": "Post text",
+            "holds": "Old " + given["text"],
+        },
+    )
+    said = desktop_control.run(
+        "desktop_type", {"app": "browser", "id": 2, "text": "New"}, ""
+    )
+    assert "--replace" in said
+
+
 def test_chromes_own_keys_and_other_apps_go_the_macs_way(chrome):
     assert (
         browser_page.desktop_tool("desktop_keys", {"app": "browser", "keys": "cmd+t"})

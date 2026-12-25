@@ -114,11 +114,13 @@ def click_item(  # noqa: PLR0913
 @click.command("type")
 @click.argument("text")
 @click.option("--field", default="", help="The field's number or name.")
+@click.option("--replace", is_flag=True, help="Replace what the field holds.")
 @_app
 @_port
-def type_text(text: str, field: str, app: str, port: int) -> None:
+def type_text(text: str, field: str, replace: bool, app: str, port: int) -> None:
     """Type TEXT into a field, or where the cursor is."""
     where = {"id": int(field)} if field.isdigit() else {"field": field}
+    where |= {"clear": True} if replace else {}
     click.echo(_send("desktop_type", text=text, app=app, **where)["text"])
 
 

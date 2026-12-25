@@ -33,7 +33,7 @@ solomon open FileZilla              # an app by name, or a site by address
 solomon look FileZilla              # numbered items, and the path of a picture
 solomon click 5                     # by number, or by exact name; --right, --double
 solomon click "the star" --at 310,95   # no number: its spot in the picture
-solomon type "text" --field 7
+solomon type "text" --field 7       # adds at the cursor; --replace swaps the field's text
 solomon keys cmd+s
 solomon look chrome                 # the page in the user's Chrome; or firefox
 solomon look browser                # the one of them last looked at

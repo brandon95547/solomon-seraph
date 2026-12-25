@@ -208,7 +208,7 @@ that started the server (Solomon, or the terminal app you ran `serve` in).
 .venv/bin/solomon look Finder             # the window's items, numbered, and a picture's path
 .venv/bin/solomon click 5                 # an item by its number, or by its exact name
 .venv/bin/solomon click "the star" --at 310,95   # no number: its spot in the picture
-.venv/bin/solomon type "Hello" --field 7
+.venv/bin/solomon type "Hello" --field 7        # --replace swaps the old text
 .venv/bin/solomon keys cmd+s
 .venv/bin/solomon look chrome             # the page in Chrome, through the extension
 .venv/bin/solomon look firefox            # the page in Firefox

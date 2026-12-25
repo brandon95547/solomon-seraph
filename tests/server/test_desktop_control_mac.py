@@ -510,3 +510,35 @@ def test_the_open_file_window_is_given_the_path(d, monkeypatch, window_open):
         assert done == ["cmd+shift+g", "/tmp/care.jpg", "enter", "enter"]
     else:
         assert said is None and not done
+
+
+@pytest.mark.parametrize("closes_after", [8, None])
+def test_open_is_pressed_again_while_a_slow_file_keeps_the_window_open(
+    d, monkeypatch, closes_after
+):
+    """A file in Google Drive stayed selected: the Enter for Open came too early."""
+    panel = [
+        d._El("Where:", "ComboBox", 1, 1, False),
+        d._El("Open", "Button", 2, 2, False),
+    ]
+    reads, pressed = [], []
+
+    def snapshot(_win, fresh=False):
+        reads.append(1)
+        return [] if closes_after and len(reads) > closes_after else panel
+
+    win = type("Win", (), {"NativeWindowHandle": 1, "Name": "Google Chrome"})()
+    monkeypatch.setattr(d, "_window", lambda app: win)
+    monkeypatch.setattr(d, "_snapshot", snapshot)
+    monkeypatch.setattr(d, "focus", lambda _h: True)
+    monkeypatch.setattr(d, "press", pressed.append)
+    monkeypatch.setattr(d, "type_text", lambda text, newline=None: None)
+    monkeypatch.setattr(d.time, "sleep", lambda _s: None)
+    monkeypatch.setattr(d._os, "permission_problem", lambda: "")
+    said = d.fill_file_window("Google Chrome", "/tmp/care.jpg")
+    if closes_after:
+        assert said.startswith("Chose care.jpg")
+        assert pressed.count("enter") == 3  # go there, Open, Open again
+    else:
+        assert "still open" in said
+        assert pressed.count("enter") == 4
