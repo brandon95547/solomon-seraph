@@ -132,7 +132,7 @@ it lists the page's real controls, a click lands on the control it names, typing
 goes into the field it names, and a file reaches a post with no file window. It
 needs neither Accessibility nor Screen Recording for that. The extension has no AI
 of its own: it only does what the Solomon app on this Mac asks, in the tab you have
-in front, or, from the command line, in one Chrome tab named by its address.
+in front, or, from the command line, in Chrome tabs you are not using.
 Everything outside the browser's pages (other apps, the browser's own tabs
 and menus) still goes through the Mac, as before, and so does a browser without the
 extension.
@@ -212,7 +212,11 @@ that started the server (Solomon, or the terminal app you ran `serve` in).
 .venv/bin/solomon keys cmd+s
 .venv/bin/solomon look chrome             # the page in Chrome, through the extension
 .venv/bin/solomon look firefox            # the page in Firefox
-.venv/bin/solomon look tab:x.com/home     # one Chrome tab by its address, while you use another
+.venv/bin/solomon open ebay.com           # a tab of its own, behind yours; the answer names it
+.venv/bin/solomon look tab:ebay           # that tab, while you use another
+.venv/bin/solomon click 5 --app tab:ebay  # every step in a tab names it
+.venv/bin/solomon show tab:ebay           # bring it to the front
+.venv/bin/solomon look tab:x.com/home     # a tab already open, by its address
 .venv/bin/solomon look browser            # the one last looked at
 .venv/bin/solomon save-image 12 --folder Documents
 .venv/bin/solomon attach ~/Desktop/picture.png   # a file for the page, or its open file window
@@ -220,8 +224,14 @@ that started the server (Solomon, or the terminal app you ran `serve` in).
 ```
 
 A command without `--app` works in the window last looked at. Look again after a step
-that changed the window: its numbers are new. After `look tab:...`, every step goes to
-that tab and never to the one in front. Anything that spends money is not done;
+that changed the window: its numbers are new. In a Chrome tab, every step names its tab
+with `--app`, and none falls back to the one in front.
+
+Several AI sessions can work at once, each in its own tab. A session's tabs are its own:
+another session's step in one is refused, until it has been left alone for 30 minutes.
+Claude Code's sessions are told apart by themselves; for any other program, set
+`SOLOMON_SESSION` to a name of its own. Work outside Chrome's tabs shares one mouse and
+keyboard, so it takes turns. Anything that spends money is not done;
 it says so and leaves it to you.
 
 In Claude Code, "use the Solomon CLI" starts it in any project once the skill is linked:

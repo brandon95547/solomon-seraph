@@ -290,11 +290,16 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
         raw = str(args.get("url_or_search", "")).strip()[:300]
         if not raw:
             return "Nothing to open."
-        looks_url = "." in raw.split()[0] and " " not in raw
+        local = re.match(r"(http://)?(localhost|127\.0\.0\.1)(:\d+)?(/|$)", raw)
+        looks_url = bool(local) or ("." in raw.split()[0] and " " not in raw)
         if not looks_url:
             webbrowser.open(f"https://www.google.com/search?q={quote_plus(raw)}")
             return f"Searching Google for {raw}."
-        url = raw if raw.startswith(("http://", "https://")) else f"https://{raw}"
+        url = (
+            raw
+            if raw.startswith(("http://", "https://"))
+            else f"{'http' if local else 'https'}://{raw}"
+        )
         host = (urlparse(url).hostname or "").lower()
         if urlparse(url).scheme not in ("http", "https") or not host:
             return "That isn't a web address I can open."

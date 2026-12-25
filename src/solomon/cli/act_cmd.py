@@ -9,12 +9,20 @@ them to its server, which must be running.
 from __future__ import annotations
 
 import json
+import os
 from typing import Any
 
 import click
 import httpx
 
 _WAIT_S = 90  # a slow page may take the extension's 30 s, more than once
+
+
+def _session() -> str:
+    """Whose steps these are, so that several can work at once, each in its own tab:
+    Claude Code gives every session an id; anything else may set its own."""
+    names = ("SOLOMON_SESSION", "CLAUDE_CODE_SESSION_ID")
+    return next((os.environ[name] for name in names if os.environ.get(name)), "")
 
 
 @click.pass_context
@@ -24,7 +32,7 @@ def _send(ctx: click.Context, tool: str, **args: Any) -> dict[str, Any]:
     try:
         reply = httpx.post(
             f"http://127.0.0.1:{port}/v1/solomon/act",
-            json={"tool": tool, "args": given},
+            json={"tool": tool, "args": given, "session": _session()},
             timeout=_WAIT_S,
         )
         reply.raise_for_status()
@@ -46,6 +54,8 @@ def _readable(text: str) -> str:
     try:
         page = json.loads(body)
         lines = [head, f"Window: {page['window']}"]
+        if page.get("tab"):
+            lines.append(f"Tab: {page['tab']} (give every step --app {page['tab']})")
         if page.get("address"):
             lines.append(f"Address: {page['address']}")
         lines += page["elements"]
@@ -61,7 +71,11 @@ def _readable(text: str) -> str:
 _port = click.option(
     "--port", default=8000, show_default=True, help="Port of Solomon's server."
 )
-_app = click.option("--app", default="", help="The app; else the one last looked at.")
+_app = click.option(
+    "--app",
+    default="",
+    help="The app; else the one last looked at. A tab is always named.",
+)
 
 
 @click.command()
@@ -72,8 +86,9 @@ def look(app: str, port: int) -> None:
 
     'chrome' and 'firefox' are the page in that browser, and 'browser' the one last
     looked at; 'tab:' and the start of an address (tab:x.com/home) is that one tab of
-    Chrome's, worked while another is in front; 'chrome window' and 'firefox window'
-    are the browser's own menus.
+    Chrome's, worked while another is in front. The answer gives the tab's name
+    (tab:x), and every step in it needs that name. 'chrome window' and 'firefox
+    window' are the browser's own menus.
     """
     answer = _send("desktop_elements", app=app)
     click.echo(_readable(answer["text"]))
@@ -137,8 +152,12 @@ def keys(combo: str, app: str, port: int) -> None:
 @click.argument("what")
 @_port
 def open_it(what: str, port: int) -> None:
-    """Open an app by its name, or a website by its address."""
-    site = " " not in what and "." in what
+    """Open an app by its name, or a website by its address.
+
+    A website opens behind the tab the user has in front, and the answer names the tab.
+    """
+    local = what.removeprefix("http://").startswith("localhost")
+    site = " " not in what and ("." in what or local)
     answer = (
         _send("open_website", url_or_search=what)
         if site
@@ -151,10 +170,11 @@ def open_it(what: str, port: int) -> None:
 @click.argument("number", type=int)
 @click.option("--folder", default="Downloads", show_default=True)
 @click.option("--name", default="", help="A name for the file.")
+@_app
 @_port
-def save_image(number: int, folder: str, name: str, port: int) -> None:
-    """Save picture NUMBER from the page last looked at."""
-    answer = _send("save_image", id=number, folder=folder, name=name)
+def save_image(number: int, folder: str, name: str, app: str, port: int) -> None:
+    """Save picture NUMBER from the page."""
+    answer = _send("save_image", id=number, folder=folder, name=name, app=app)
     click.echo(answer["text"])
 
 
@@ -169,13 +189,32 @@ def answer(choice: str, app: str, port: int) -> None:
 
 @click.command()
 @click.argument("path", type=click.Path(exists=True, dir_okay=False, resolve_path=True))
+@_app
 @_port
-def attach(path: str, port: int) -> None:
-    """Give the page last looked at the file at PATH.
+def attach(path: str, app: str, port: int) -> None:
+    """Give the page the file at PATH.
 
     With the Mac's file window already open in the browser, chooses it there.
     """
-    click.echo(_send("attach", path=path)["text"])
+    click.echo(_send("attach", path=path, app=app)["text"])
 
 
-COMMANDS = (look, click_item, type_text, keys, open_it, save_image, answer, attach)
+@click.command()
+@click.argument("tab")
+@_port
+def show(tab: str, port: int) -> None:
+    """Bring TAB (tab:ebay) to the front, for the user to see."""
+    click.echo(_send("show_tab", app=tab)["text"])
+
+
+COMMANDS = (
+    look,
+    click_item,
+    type_text,
+    keys,
+    open_it,
+    save_image,
+    answer,
+    attach,
+    show,
+)

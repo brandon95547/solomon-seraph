@@ -49,6 +49,7 @@ class TestCLI:
                 "open",
                 "save-image",
                 "serve",
+                "show",
                 "type",
             )
         ]

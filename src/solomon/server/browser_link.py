@@ -21,6 +21,7 @@ import queue
 import re
 import threading
 import time
+from collections import defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -50,7 +51,10 @@ class _Line:
 
     title: str
     commands: queue.Queue[dict[str, Any]] = field(default_factory=queue.Queue)
-    one: threading.Lock = field(default_factory=threading.Lock)  # one thing at a time
+    # One thing at a time in each tab, and in the browser's front one (None).
+    turns: defaultdict[int | None, threading.Lock] = field(
+        default_factory=lambda: defaultdict(threading.Lock)
+    )
     seen: float = 0.0
     outdated: bool = False
 
@@ -80,16 +84,18 @@ def outdated() -> bool:
 
 def call(browser: str, command: str, **given: Any) -> dict[str, Any]:
     """Have the extension in *browser* do *command*, in the front tab unless
-    *given* names one; its answer, or BrowserError."""
+    *given* names one; its answer, or BrowserError. A slow tab holds up only itself."""
     line = LINES[browser]
-    with line.one:
+    with line.turns[given.get("tab")]:
         number = next(_ids)
         mine = _answers[number] = queue.Queue(maxsize=1)
         line.commands.put({"id": number, "command": command, "input": given})
         try:
             answer = mine.get(timeout=ANSWER_S)
         except queue.Empty:
-            line.seen = 0.0  # it stopped answering: the Mac's own way takes over
+            if time.time() - line.seen > HELD_S + 5:
+                # Not even asking any more: the Mac's own way takes over.
+                line.seen = 0.0
             raise BrowserError(f"{line.title} did not answer in time.") from None
         finally:
             _answers.pop(number, None)

@@ -13,17 +13,25 @@ const NO_FILES =
   'Chrome does not let Solomon use files. Ask the user to open chrome://extensions, press Details on Solomon and turn on "Allow access to file URLs".';
 
 const tabs = new Map();
+const opening = new Map();
 let letGo = null;
 
 chrome.debugger.onDetach.addListener(({ tabId }) => tabs.get(tabId)?.lost());
 chrome.debugger.onEvent.addListener(({ tabId }, method, params) => {
   if (method === 'Page.javascriptDialogOpening') tabs.get(tabId)?.boxOpened(params);
   if (method === 'Page.javascriptDialogClosed' && tabs.has(tabId)) tabs.get(tabId).box = null;
+  if (method === 'Page.windowOpen') opening.get(tabId)?.();
   if (method === 'Page.fileChooserOpened' && tabs.has(tabId)) {
     tabs.get(tabId).fileRequest = { backendNodeId: params.backendNodeId, several: params.mode === 'selectMultiple' };
   }
 });
 chrome.tabs.onRemoved.addListener((tabId) => tabs.delete(tabId));
+
+/** Calls `tell` each time the page in this tab opens a window or a tab, until it is given null. */
+export function whenOpening(tabId, tell) {
+  if (tell) opening.set(tabId, tell);
+  else opening.delete(tabId);
+}
 
 /** The debugger on this tab, let go of again once Solomon has been idle for a while. */
 async function driver(tabId) {

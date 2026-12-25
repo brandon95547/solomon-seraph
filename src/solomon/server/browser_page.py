@@ -7,8 +7,9 @@ the page's own controls, a click lands on the control itself, and nothing needs 
 permission. Results read as desktop_control's do, since the brain's guards read
 them. Whatever this doesn't take (None) goes the Mac's way as before.
 
-"tab:" and the start of an address names one tab of Chrome's: it is worked wherever it
-is, while the user has another in front, and nothing meant for it goes anywhere else.
+"tab:" and a tab's name (browser_tabs.py), or the start of its address, is one tab of
+Chrome's: it is worked wherever it is, while the user has another in front, and nothing
+meant for it goes anywhere else.
 """
 
 from __future__ import annotations
@@ -16,12 +17,13 @@ from __future__ import annotations
 import base64
 import io
 import re
+import threading
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
-from solomon.server import browser_link
+from solomon.server import browser_link, browser_tabs
 from solomon.server.desktop_shared import NOTHING, as_listed, norm, quote
 from solomon.server.risk import risky_name
 
@@ -92,11 +94,11 @@ class _Page:
 
     items: list[dict[str, Any]] = field(default_factory=list)
     password: bool = False
-    tab: int | None = None  # Chrome's id of it, where it was named by its address
 
 
 _PAGES = {browser: _Page() for browser in _NAMES}
 _last = {"browser": ""}  # the browser whose page was last listed
+_choosing = threading.Lock()  # two sessions never settle on the same tab at once
 
 
 def _in_use() -> str:
@@ -119,21 +121,40 @@ def _browser(app: str) -> str:
 
 
 def _tab(app: str) -> str:
-    """*app* where it names one tab by its address, else nothing."""
+    """*app* where it names one tab, by the tab's own name once it has one; else
+    nothing."""
     app = app.strip()
-    return app if app.startswith(_TAB) and app != _TAB else ""
+    if not app.startswith(_TAB) or app == _TAB:
+        return ""
+    return _TAB + browser_tabs.named(app.removeprefix(_TAB))
 
 
 def _ask(browser: str, command: str, **given: Any) -> dict[str, Any]:
     """Have the extension do *command* in *browser*'s front tab, or in the one tab."""
     if not _tab(browser):
+        if browser == "chrome" and browser_tabs.session.get():
+            given["taken"] = browser_tabs.taken()
         return browser_link.call(browser, command, **given)
-    if command == "elements":
-        return browser_link.call("chrome", command, at=browser.removeprefix(_TAB))
-    page = _PAGES.get(browser)
-    if page is None or page.tab is None:
+    name = browser.removeprefix(_TAB)
+    tab = browser_tabs.tab(name)
+    if tab is None:
         raise browser_link.BrowserError("Look at that tab first.")
-    return browser_link.call("chrome", command, tab=page.tab, **given)
+    try:
+        return browser_link.call("chrome", command, tab=tab, **given)
+    except browser_link.BrowserError as exc:
+        if str(exc).startswith("That tab is closed"):
+            browser_tabs.forget(name)
+        raise
+
+
+def _find(address: str) -> tuple[str, dict[str, Any]]:
+    """The one open tab at *address*, now this session's: its name, and its list."""
+    with _choosing:
+        page = browser_link.call(
+            "chrome", "elements", at=address, taken=browser_tabs.taken()
+        )
+        name = browser_tabs.claim(page["tab"], page.get("address") or address, address)
+    return _TAB + name, page
 
 
 def handles(app: str) -> bool:
@@ -188,14 +209,17 @@ def _target(page: _Page, args: dict[str, Any], key: str) -> tuple[int | None, st
 
 
 def _elements(browser: str) -> dict[str, Any]:
-    page = _ask(browser, "elements")
-    _PAGES[browser] = _Page(page["items"], bool(page.get("password")))
-    if _tab(browser):
-        _PAGES[browser].tab = page["tab"]
+    name = browser.removeprefix(_TAB)
+    if _tab(browser) and browser_tabs.tab(name) is None:
+        browser, page = _find(name)
     else:
+        page = _ask(browser, "elements")
+    _PAGES[browser] = _Page(page["items"], bool(page.get("password")))
+    if not _tab(browser):
         _last["browser"] = browser
     out: dict[str, Any] = {
         "window": _window(browser, page["title"]),
+        **({"tab": browser} if _tab(browser) else {}),
         "elements": [
             f"#{n} {e['type']} {as_listed(e['name'])}"
             + (f" [{e['state']}]" if e["state"] else "")
@@ -224,7 +248,11 @@ _RIGHT_CLICKED = {
 
 
 def _changed(done: dict[str, Any]) -> str:
-    changed = "; ".join(done.get("changed") or [])
+    found = list(done.get("changed") or [])
+    if new := done.get("newTab"):
+        name = browser_tabs.claim(new["tab"], new["address"])
+        found.append(f"it opened a new tab, now yours too: {_TAB}{name}")
+    changed = "; ".join(found)
     return f"; the page changed: {changed}" if changed else f", but {NOTHING}"
 
 
@@ -244,7 +272,8 @@ def click(args: dict[str, Any]) -> str:
         else ""
     )
     if done.get("box") is not None:
-        file = " Answer it with: solomon answer ok, or cancel."
+        where = f" --app {browser}" if _tab(browser) else ""
+        file = f" Answer it with: solomon answer ok{where}, or cancel."
     name = quote(args["name"])
     menu = _RIGHT_CLICKED.get(browser, "") if args.get("right") else ""
     where = _window(browser, done["title"])
@@ -343,7 +372,7 @@ def _save_image(args: dict[str, Any]) -> str:
             f"saved directly. Right-click the picture with app '{CHROME_ITSELF}' and "
             "choose Save Image As."
         )
-    n = _number(_PAGES[browser], args.get("id"))
+    n = _number(_PAGES.get(browser, _Page()), args.get("id"))
     if n is None:
         return (
             f"There is no item #{args.get('id')}. Call desktop_elements to see "
@@ -386,7 +415,7 @@ def desktop_tool(name: str, args: dict[str, Any]) -> Any:
         return "Solomon's extension isn't answering in Chrome: that tab can't be used."
     done = _in_page(name, args)
     if tab and done is None:
-        return "Not done: that can't be done in a tab named by its address."
+        return "Not done: that can't be done in one tab, only in the one in front."
     return done
 
 
@@ -424,6 +453,8 @@ def open_site(url: str) -> str | None:
     """Show *url* in the tab that already has its site, or in a new one, in the browser
     in use. None when the extension isn't there or can't: then it is opened the Mac's
     way."""
+    if browser_tabs.session.get() and browser_link.connected("chrome"):
+        return _open_own(url)
     browser = _in_use()
     if not browser:
         return None
@@ -436,6 +467,39 @@ def open_site(url: str) -> str | None:
         "moved": "opened in the tab that already had the site",
     }.get(done["was"], "opened in a new tab")
     return f"{urlparse(url).hostname} {how}: {_window(browser, done['title'])}."
+
+
+def _open_own(url: str) -> str:
+    """Give this session a tab at *url*, behind the one the user has in front: the tab
+    that has the site already, unless another session is working in it."""
+    try:
+        with _choosing:
+            done = browser_link.call(
+                "chrome", "open", url=url, behind=True, taken=browser_tabs.taken()
+            )
+            name = browser_tabs.claim(done["tab"], url)
+    except browser_link.BrowserError as exc:
+        return str(exc)
+    how = {
+        "there": "was open already, and is left on its page",
+        "moved": "opened in the tab that already had the site",
+    }.get(done["was"], "opened in a new tab")
+    return (
+        f"{urlparse(url).hostname} {how}. Your tab is {_TAB}{name}: give every step "
+        f"--app {_TAB}{name}, starting with `solomon look {_TAB}{name}`."
+    )
+
+
+def show(app: str) -> str:
+    """Bring the tab *app* names to the front, for the user to see."""
+    tab = _tab(app)
+    if not tab or not _browser(tab):
+        return "Say which tab, by its name: tab:ebay."
+    try:
+        done = _ask(tab, "show")
+    except browser_link.BrowserError as exc:
+        return str(exc)
+    return f"{_window(tab, done['title'])} is in front now."
 
 
 def attach(paths: list[str], app: str = "") -> str:

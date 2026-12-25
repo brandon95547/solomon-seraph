@@ -2,14 +2,16 @@
 tools on it."""
 
 import json
+import queue
 import re
 import threading
+import time
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from solomon.server import browser_link, browser_page, desktop_control
+from solomon.server import browser_link, browser_page, browser_tabs, desktop_control
 
 MINE = {"origin": browser_link.EXTENSION_ORIGIN, "host": "127.0.0.1:8000"}
 FIREFOX = {
@@ -23,6 +25,7 @@ def client(monkeypatch):
     monkeypatch.setattr(browser_link, "HELD_S", 0.2)
     for line in browser_link.LINES.values():
         monkeypatch.setattr(line, "seen", 0.0)
+        monkeypatch.setattr(line, "commands", queue.Queue())  # none left from before
     app = FastAPI()
     app.include_router(browser_link.router)
     return TestClient(app)
@@ -84,10 +87,31 @@ def test_what_the_extension_could_not_do_is_said(client, monkeypatch):
         browser_link.call("chrome", "click", number=3)
     chrome.join()
     monkeypatch.setattr(browser_link, "ANSWER_S", 0.1)
-    monkeypatch.setattr(browser_link.LINES["chrome"], "seen", 9e12)
+    line = browser_link.LINES["chrome"]
+    monkeypatch.setattr(line, "seen", time.time())
+    with pytest.raises(browser_link.BrowserError, match="did not answer"):
+        browser_link.call("chrome", "elements", tab=7)
+    assert browser_link.connected()  # one page hangs: the extension still asks
+    line.seen = time.time() - browser_link.HELD_S - 6
     with pytest.raises(browser_link.BrowserError, match="did not answer"):
         browser_link.call("chrome", "elements")
     assert not browser_link.connected()  # the Mac's own way takes over
+
+
+def test_a_slow_tab_holds_up_no_other(client):
+    """Both commands are handed out before either is answered."""
+    calls = [
+        threading.Thread(target=browser_link.call, args=("chrome", "keys"), kwargs=on)
+        for on in ({"tab": 1}, {"tab": 2})
+    ]
+    for each in calls:
+        each.start()
+    jobs = [client.post("/v1/solomon/browser/next", headers=MINE).json() for _ in calls]
+    assert {job["input"]["tab"] for job in jobs} == {1, 2}
+    for job in jobs:
+        client.post("/v1/solomon/browser/done", headers=MINE, json={"id": job["id"]})
+    for each in calls:
+        each.join()
 
 
 PAGE = {
@@ -409,13 +433,14 @@ def test_one_tab_is_worked_by_its_address_and_nothing_goes_elsewhere(monkeypatch
     monkeypatch.setattr(browser_link, "call", call)
     monkeypatch.setattr(browser_link.LINES["chrome"], "seen", 9e12)
     monkeypatch.setattr(browser_page, "_PAGES", {})
+    monkeypatch.setattr(browser_tabs, "_held", {})
     tab = {"app": "tab:x.com/home"}
 
     # Nothing was listed in it yet: no number of another page's counts.
     assert "no item" in browser_page.desktop_tool("desktop_click", {**tab, "id": 1})
     assert asked == []
     browser_page.desktop_tool("desktop_elements", tab)
-    assert asked.pop() == ("chrome", "elements", {"at": "x.com/home"})
+    assert asked.pop() == ("chrome", "elements", {"at": "x.com/home", "taken": []})
     said = browser_page.desktop_tool("desktop_click", {**tab, "id": 1})
     assert said.startswith("Clicked “Profile” in Home / X")
     assert asked[-1][1] == "click" and asked.pop()[2]["tab"] == 7

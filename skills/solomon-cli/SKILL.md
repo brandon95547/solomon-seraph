@@ -28,25 +28,42 @@ that started the server.
 
 ## Work
 
+**In Chrome, work in a tab of your own.** The user keeps browsing in other tabs, and other
+Claude sessions may be working in theirs.
+
+1. Start with `solomon open ebay.com`, or `solomon look tab:ebay.com/mys` for a page that
+   is open already. The answer gives your tab's name, such as `tab:ebay`. Nothing comes to
+   the front.
+2. Give every step that name: `solomon click 5 --app tab:ebay`. Without it the step is
+   refused.
+3. For two jobs, use two tabs, and go on with one while the other loads or waits.
+4. "Another session is working in that tab" means just that: open your own.
+
+Never tell the user to stay off Chrome or the computer. Ask only that they leave your own
+tab alone, and only if it matters. Use `look chrome` only when they ask about the tab in
+front of them, and `show` only when they want to see yours. Apps outside Chrome do share
+the mouse and keyboard with the user: say so before working in one.
+
 ```bash
-solomon open FileZilla              # an app by name, or a site by address
+solomon open FileZilla              # an app by name
 solomon look FileZilla              # numbered items, and the path of a picture
 solomon click 5                     # by number, or by exact name; --right, --double
 solomon click "the star" --at 310,95   # no number: its spot in the picture
 solomon type "text" --field 7       # adds at the cursor; --replace swaps the field's text
 solomon keys cmd+s
-solomon look chrome                 # the page in the user's Chrome; or firefox
+solomon open ebay.com               # your own tab, behind theirs; the answer names it
+solomon click 5 --app tab:ebay      # every step in a tab names it
+solomon look tab:x.com/home         # a tab that is open already, by its address
+solomon show tab:ebay               # bring it to the front
+solomon look chrome                 # only the tab the user has in front; or firefox
 solomon look browser                # the one of them last looked at
-solomon look tab:x.com/home         # one Chrome tab by its address: later steps stay in it
 solomon look "chrome window"        # its own menus and windows; or "firefox window"
-solomon save-image 12 --folder Documents
-solomon attach ~/picture.png        # give the page a file; an open Mac file window too
-solomon answer ok                   # or cancel: the page's alert or confirm box
+solomon save-image 12 --folder Documents --app tab:ebay
+solomon attach ~/picture.png --app tab:ebay   # give the page a file; an open Mac file window too
+solomon answer ok --app tab:ebay    # or cancel: the page's alert or confirm box
 ```
 
 - Read the picture file after each `look`, before acting on it.
-- For more than a step or two in Chrome, use `tab:` and the start of its address, so the
-  user can use other tabs meanwhile. `chrome` is whichever tab they have in front.
 - Numbers belong to the last `look`: look again after a step that changed the window.
 - Each answer says what the step changed. If nothing changed, look and try another way.
 - Look once more before saying a task is done.

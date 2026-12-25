@@ -21,9 +21,14 @@ file window open.
 
 ### Added
 
+Several AI sessions can use the command line at once, each in its own Chrome tab, while
+the user works in another (`docs/adr/0004-a-tab-for-each-session.md`). `solomon open`
+opens a site behind the tab in front and names the tab; every step gives that name; and
+no session's step lands in another's tab. `solomon show` brings a tab to the front.
+`solomon open` also takes a `localhost` address.
+
 `solomon look tab:<address>` works one Chrome tab by its address while the user has
-another in front. Every step after it stays in that tab: none falls back to the one in
-front.
+another in front.
 
 ### Removed
 

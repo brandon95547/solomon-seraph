@@ -36,7 +36,9 @@ def server(monkeypatch):
     monkeypatch.setattr(solomon_brain, "_run_tool", tool)
     monkeypatch.setattr(solomon_brain, "_window_picture", lambda app: "cGljdHVyZQ==")
     monkeypatch.setattr(solomon_brain, "_keep", lambda conv, shot: "/pictures/1.jpg")
-    monkeypatch.setitem(act._last, "app", "")
+    monkeypatch.setattr(act, "_last", {})
+    monkeypatch.delenv("SOLOMON_SESSION", raising=False)
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "first")
     return TestClient(create_app(), base_url="http://127.0.0.1"), ran
 
 
@@ -74,6 +76,23 @@ def test_a_step_without_an_app_is_in_the_window_last_looked_at(shell):
     ]
 
 
+def test_a_session_has_its_own_window_and_names_its_tab(shell, monkeypatch):
+    solomon, ran = shell
+    solomon("look", "tab:ebay")
+    for step in (("click", "1"), ("keys", "tab"), ("save-image", "1")):
+        out = solomon(*step)
+        assert out.exit_code == 1 and "--app tab:ebay" in out.output
+    assert len(ran) == 1
+    solomon("click", "1", "--app", "tab:ebay")
+    assert ran[-1][1] == {"id": 1, "app": "tab:ebay"}
+
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "second")
+    assert "Look at an app first" in solomon("click", "1").output
+    solomon("look", "Notes")
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "first")
+    assert "--app tab:ebay" in solomon("click", "1").output
+
+
 def test_open_takes_an_app_or_an_address(shell):
     solomon, ran = shell
     solomon("open", "System Settings")
@@ -83,6 +102,8 @@ def test_open_takes_an_app_or_an_address(shell):
         ("open_app", {"name": "System Settings"}, ""),
         ("open_website", {"url_or_search": address}, address),
     ]
+    solomon("open", "localhost:5174")
+    assert ran[-1][0] == "open_website"
 
 
 def test_a_spot_goes_with_what_is_there(shell):
@@ -104,7 +125,7 @@ def test_what_waits_for_the_user_is_not_done_and_not_left_waiting(shell, monkeyp
     monkeypatch.setattr(solomon_brain, "_run_tool", held)
     done = solomon("click", "Buy now", "--app", "Shop")
     assert done.exit_code == 1 and "may spend money" in done.output
-    assert act.CHANNEL not in solomon_brain._DRAFTS
+    assert not [conv for conv in solomon_brain._DRAFTS if conv.startswith(act.CHANNEL)]
 
 
 def test_a_buy_button_under_another_name_still_waits():
